@@ -186,6 +186,50 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertFalse(app.recorder.handledKeys.contains("x"), "再開に失敗した後も、残りのキーを TerminalApp.handle(_:) へ渡した")
     }
 
+    /// `Application.run()` が戻った後は、`SuspendAction` を呼び出してもプロセスを止めず、`CopyToClipboardAction` は `false` を返す。
+    func testActionsDoNothingAfterRunReturns() async throws {
+        let pty = try DrainedPseudoTerminal()
+        defer { pty.close() }
+
+        let app = EnvironmentApp()
+        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
+        var stopCount = 0
+        // 本当に止めるとテストプロセスまで止まるので、止める処理だけ差し替える。
+        application.stopProcess = { stopCount += 1 }
+        let loop = Task { try await application.run() }
+
+        let drew = await waitUntil { app.recorder.drawCount > 0 }
+        XCTAssertTrue(drew, "最初の描画が終わらない")
+        pty.write(UInt8(ascii: "q"))
+        try await waitForLoop(loop)
+
+        app.suspendNow()
+        XCTAssertFalse(app.copyNow("hi"))
+        XCTAssertEqual(stopCount, 0, "Application.run() が戻った後に、SuspendAction がプロセスを止めた")
+    }
+
+    /// 最初の `.resize` を受け取った `TerminalApp.handle(_:)` から呼び出した `SuspendAction` で、再開した後に端末デバイスを設定し直せなければ、描かずに `Application.run()` が戻る。
+    func testResumeFailureOnFirstResizeEndsRun() async throws {
+        let pty = try DrainedPseudoTerminal()
+        defer { pty.close() }
+        var pipeDescriptors: [Int32] = [-1, -1]
+        XCTAssertEqual(pipe(&pipeDescriptors), 0)
+        defer { _ = close(pipeDescriptors[1]) }
+
+        let app = FirstResizeSuspendingApp()
+        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
+        let slave = pty.slave
+        let pipeReadEnd = pipeDescriptors[0]
+        application.stopProcess = {
+            replaceWithNonTerminal(slave, by: pipeReadEnd)
+        }
+        let loop = Task { try await application.run() }
+
+        try await waitForLoop(loop)
+
+        XCTAssertEqual(app.recorder.drawCount, 0, "再開に失敗した後も描いた")
+    }
+
     // MARK: - 補助
 
     /// 問い合わせを送らず、代替画面へも切り替えない設定。
@@ -214,11 +258,12 @@ final class EnvironmentTests: XCTestCase {
     }
 }
 
-/// `descriptor` の番号が `replacement` を指すようにし、`replacement` を閉じる。`descriptor` は、`isatty(3)` が偽になる。
+/// `descriptor` の番号が `replacement` を指すようにし、`replacement` を閉じる。
 ///
 /// - Parameters:
 ///   - descriptor: 端末デバイスでなくするファイル記述子。
 ///   - replacement: `descriptor` の番号へ複製する、端末デバイスでないファイル記述子。
+/// - Postcondition: `descriptor` は、`isatty(3)` が偽になる。
 private func replaceWithNonTerminal(_ descriptor: Int32, by replacement: Int32) {
     _ = dup2(replacement, descriptor)
     _ = close(replacement)
@@ -322,6 +367,22 @@ private struct EnvironmentApp: TerminalApp {
         return ActionListView(recorder: recorder)
     }
 
+    @Environment(\.suspend) private var suspend
+
+    /// `SuspendAction` を呼び出す。
+    func suspendNow() {
+        suspend()
+    }
+
+    /// `CopyToClipboardAction` で `text` をクリップボードへ渡す。
+    ///
+    /// - Parameters:
+    ///   - text: クリップボードへ渡す文字列。
+    /// - Returns: `CopyToClipboardAction` が返した値。
+    func copyNow(_ text: String) -> Bool {
+        copyToClipboard(text)
+    }
+
     func handle(_ event: InputEvent) -> EventResult {
         guard case .key(let keyEvent) = event, case .character(let character) = keyEvent.key else {
             return .ignored
@@ -337,5 +398,27 @@ private struct EnvironmentApp: TerminalApp {
         default:
             return .ignored
         }
+    }
+}
+
+/// 最初の `.resize` を受け取った `TerminalApp.handle(_:)` で `SuspendAction` を呼び出す `TerminalApp` に準拠する型。
+private struct FirstResizeSuspendingApp: TerminalApp {
+
+    /// 起きたことを書き込む先。
+    let recorder = ActionRecorder()
+
+    @State private var hasResized = false
+    @Environment(\.suspend) private var suspend
+
+    var body: some View {
+        recorder.drawCount += 1
+        return Text("本文")
+    }
+
+    func handle(_ event: InputEvent) -> EventResult {
+        guard case .resize = event, !hasResized else { return .ignored }
+        hasResized = true
+        suspend()
+        return .handled
     }
 }

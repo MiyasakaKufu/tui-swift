@@ -37,7 +37,6 @@ final class ApplicationContext {
     /// - Postcondition: たどった後にフォーカスが変わったら、もう 1 回描いて `present` に渡している。そのもう 1 回では、さらには描かない。
     /// - Postcondition: ``View/task(_:)`` で作った ``View`` のうち、初めてたどったものの `Task` を始めている。
     /// - Note: 戻り値のクロージャは呼び出さない。呼び出し側が、描き終えた後に呼び出す。
-    /// - Note: 描いている間は `ApplicationActions.isDrawing` を `true` にする。
     func draw<V: View>(
         _ makeView: () -> V,
         into buffer: inout Buffer,
