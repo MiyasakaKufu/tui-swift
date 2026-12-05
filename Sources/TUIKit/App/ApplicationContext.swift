@@ -1,6 +1,6 @@
 import Observation
 
-/// ``Application`` が持ち、`ViewGraph` と `FocusController` と `HoverController` をまとめるクラス。
+/// ``Application`` が持ち、`ViewGraph` と `FocusController` と `HoverController` と `ApplicationActions` をまとめるクラス。
 @MainActor
 final class ApplicationContext {
     /// `ViewNode` を `ViewPath` ごとに保持する `ViewGraph`。
@@ -12,9 +12,13 @@ final class ApplicationContext {
     /// `MouseEvent` が届くたびにマウスポインタが上にある ``View`` を決める `HoverController`。
     let hover = HoverController()
 
+    /// ``CopyToClipboardAction``・``SuspendAction`` を呼び出したときに実行する処理を持つ `ApplicationActions`。
+    let actions = ApplicationActions()
+
     /// `ApplicationContext` を作る。
     init() {
         graph.environment.focus = focus
+        graph.environment.actions = actions
     }
 
     /// フォーカスを持つ ``TextField`` が直前の描画で示した、端末エミュレータのカーソルの位置。描画されなかったか、フォーカスを持つ ``TextField`` が無ければ `nil`。
@@ -39,6 +43,8 @@ final class ApplicationContext {
         ambiguousWidth: DisplayWidth.AmbiguousWidth,
         present: (Buffer) -> Void
     ) -> [@MainActor () -> Void] {
+        actions.isDrawing = true
+        defer { actions.isDrawing = false }
         var changeActions: [@MainActor () -> Void] = []
         var allowsFollowUp = true
         while true {
