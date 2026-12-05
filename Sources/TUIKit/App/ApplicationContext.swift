@@ -1,6 +1,6 @@
 import Observation
 
-/// ``Application`` が持ち、`ViewGraph` と `FocusController` と `HoverController` をまとめるクラス。
+/// ``Application`` が持ち、`ViewGraph` と `FocusController` と `HoverController` と `ApplicationActions` をまとめるクラス。
 @MainActor
 final class ApplicationContext {
     /// `ViewNode` を `ViewPath` ごとに保持する `ViewGraph`。
@@ -12,9 +12,13 @@ final class ApplicationContext {
     /// `MouseEvent` が届くたびにマウスポインタが上にある ``View`` を決める `HoverController`。
     let hover = HoverController()
 
+    /// ``CopyToClipboardAction``・``SuspendAction`` を呼び出したときに実行する処理を持つ `ApplicationActions`。
+    let actions = ApplicationActions()
+
     /// `ApplicationContext` を作る。
     init() {
         graph.environment.focus = focus
+        graph.environment.actions = actions
     }
 
     /// フォーカスを持つ ``TextField`` が直前の描画で示した、端末エミュレータのカーソルの位置。描画されなかったか、フォーカスを持つ ``TextField`` が無ければ `nil`。
@@ -33,12 +37,15 @@ final class ApplicationContext {
     /// - Postcondition: たどった後にフォーカスが変わったら、もう 1 回描いて `present` に渡している。そのもう 1 回では、さらには描かない。
     /// - Postcondition: ``View/task(_:)`` で作った ``View`` のうち、初めてたどったものの `Task` を始めている。
     /// - Note: 戻り値のクロージャは呼び出さない。呼び出し側が、描き終えた後に呼び出す。
+    /// - Note: 描いている間は `ApplicationActions.isDrawing` を `true` にする。
     func draw<V: View>(
         _ makeView: () -> V,
         into buffer: inout Buffer,
         ambiguousWidth: DisplayWidth.AmbiguousWidth,
         present: (Buffer) -> Void
     ) -> [@MainActor () -> Void] {
+        actions.isDrawing = true
+        defer { actions.isDrawing = false }
         var changeActions: [@MainActor () -> Void] = []
         var allowsFollowUp = true
         while true {
