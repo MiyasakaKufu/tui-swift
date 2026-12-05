@@ -64,10 +64,10 @@ public struct State<Value> {
     }
 }
 
-/// ``View`` に準拠する型の中で、記憶域へ結び付ける対象になるプロパティ。
+/// ``View`` に準拠する型の中で、`ViewGraph.bindState(of:to:)` が結び付ける対象になるプロパティ。``State``・``FocusState`` は `ViewNode` の記憶域へ、``Environment`` は `ViewEnvironment.actions` へ結び付く。
 @MainActor
 protocol StateProperty {
-    /// `node` の記憶域のうち、`label` の分へ結び付ける。
+    /// `node` の記憶域のうち `label` の分か、`environment` の値へ結び付ける。
     ///
     /// - Parameters:
     ///   - node: 記憶域を持つ `ViewNode`。
