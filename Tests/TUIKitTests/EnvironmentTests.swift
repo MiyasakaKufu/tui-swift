@@ -141,7 +141,6 @@ final class EnvironmentTests: XCTestCase {
         let app = EnvironmentApp()
         let application = Application(root: app, options: testOptions, terminal: pty.terminal())
         var stopCount = 0
-        // 本当に止めるとテストプロセスまで止まるので、止める処理だけ差し替える。
         application.stopProcess = { stopCount += 1 }
         let loop = Task { try await application.run() }
 
@@ -158,8 +157,60 @@ final class EnvironmentTests: XCTestCase {
         try await waitForLoop(loop)
     }
 
-    /// `View.onKeyPress(_:action:)` のクロージャから呼び出した `SuspendAction` で、再開した後に端末デバイスを設定し直せなければ、同じ時点に届いていた残りのキーを `TerminalApp.handle(_:)` へ渡さずに `Application.run()` が戻る。
-    func testRemainingKeysAreNotDeliveredWhenResumeFails() async throws {
+    /// イベントループの外（`View.task(_:)` の `Task` など）から `SuspendAction` を呼び出しても、キーを待たずに一時停止し、再開した後に画面を描き直す。
+    func testSuspendFromOutsideLoopRedrawsWithoutKeys() async throws {
+        let pty = try DrainedPseudoTerminal()
+        defer { pty.close() }
+
+        let app = EnvironmentApp()
+        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
+        var stopCount = 0
+        application.stopProcess = { stopCount += 1 }
+        let loop = Task { try await application.run() }
+
+        let drew = await waitUntil { app.recorder.drawCount > 0 }
+        XCTAssertTrue(drew, "最初の描画が終わらない")
+        let drawsBefore = app.recorder.drawCount
+
+        app.suspendNow()
+
+        // 描き直されるまで、キーのバイトを書いてはいけない。キーで描き直されたのかどうかが分からなくなる。
+        let redrew = await waitUntil { app.recorder.drawCount > drawsBefore }
+        XCTAssertTrue(redrew, "再開した後に画面が描き直されていない")
+        XCTAssertEqual(stopCount, 1)
+
+        pty.write(UInt8(ascii: "q"))
+        try await waitForLoop(loop)
+    }
+
+    /// `SuspendAction` を呼び出したキーと同じ時点に届いていた残りのキーは、プロセスを止める前に `TerminalApp.handle(_:)` へ渡る。
+    func testSuspendActionSuspendsAfterDeliveringKeysArrivedTogether() async throws {
+        let pty = try DrainedPseudoTerminal()
+        defer { pty.close() }
+
+        let app = EnvironmentApp()
+        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
+        var keysHandledBeforeStop: [[String]] = []
+        let recorder = app.recorder
+        application.stopProcess = { keysHandledBeforeStop.append(recorder.handledKeys) }
+        let loop = Task { try await application.run() }
+
+        let drew = await waitUntil { app.recorder.drawCount > 0 }
+        XCTAssertTrue(drew, "最初の描画が終わらない")
+
+        // 1 回の `write(2)` で書く。分けると別々の回に読まれ、同じ時点に届いたことにならない。
+        var bytes = [UInt8(ascii: "z"), UInt8(ascii: "x")]
+        _ = write(pty.master, &bytes, bytes.count)
+        let stopped = await waitUntil { !keysHandledBeforeStop.isEmpty }
+        XCTAssertTrue(stopped, "SuspendAction でプロセスを止めていない")
+        XCTAssertEqual(keysHandledBeforeStop, [["x"]])
+
+        pty.write(UInt8(ascii: "q"))
+        try await waitForLoop(loop)
+    }
+
+    /// `SuspendAction` で一時停止し、再開した後に端末デバイスを設定し直せなければ、描かずに `Application.run()` が戻る。
+    func testResumeFailureAfterSuspendActionEndsRun() async throws {
         let pty = try DrainedPseudoTerminal()
         defer { pty.close() }
         var pipeDescriptors: [Int32] = [-1, -1]
@@ -177,24 +228,22 @@ final class EnvironmentTests: XCTestCase {
 
         let drew = await waitUntil { app.recorder.drawCount > 0 }
         XCTAssertTrue(drew, "最初の描画が終わらない")
+        let drawsBefore = app.recorder.drawCount
 
-        // 1 回の `write(2)` で書く。分けると別々の回に読まれ、同じ時点に届いたことにならない。
-        var bytes = [UInt8(ascii: "z"), UInt8(ascii: "x")]
-        _ = write(pty.master, &bytes, bytes.count)
+        pty.write(UInt8(ascii: "z"))
         try await waitForLoop(loop)
 
-        XCTAssertFalse(app.recorder.handledKeys.contains("x"), "再開に失敗した後も、残りのキーを TerminalApp.handle(_:) へ渡した")
+        XCTAssertEqual(app.recorder.drawCount, drawsBefore, "再開に失敗した後も描いた")
     }
 
-    /// `Application.run()` が戻った後は、`SuspendAction` を呼び出してもプロセスを止めず、`CopyToClipboardAction` は `false` を返す。
-    func testActionsDoNothingAfterRunReturns() async throws {
+    /// `Application.run()` が戻った後は、`SuspendAction` を呼び出してもプロセスを止めない。
+    func testSuspendAfterRunReturnsDoesNothing() async throws {
         let pty = try DrainedPseudoTerminal()
         defer { pty.close() }
 
         let app = EnvironmentApp()
         let application = Application(root: app, options: testOptions, terminal: pty.terminal())
         var stopCount = 0
-        // 本当に止めるとテストプロセスまで止まるので、止める処理だけ差し替える。
         application.stopProcess = { stopCount += 1 }
         let loop = Task { try await application.run() }
 
@@ -204,11 +253,36 @@ final class EnvironmentTests: XCTestCase {
         try await waitForLoop(loop)
 
         app.suspendNow()
-        XCTAssertFalse(app.copyNow("hi"))
         XCTAssertEqual(stopCount, 0, "Application.run() が戻った後に、SuspendAction がプロセスを止めた")
     }
 
-    /// 最初の `.resize` を受け取った `TerminalApp.handle(_:)` から呼び出した `SuspendAction` で、再開した後に端末デバイスを設定し直せなければ、描かずに `Application.run()` が戻る。
+    /// `SuspendAction` を呼び出したキーと、`TerminalApp.handle(_:)` が処理しない Ctrl+Z が同じ時点に届いても、一時停止は 1 回だけ。
+    func testSuspendActionAndControlZArrivedTogetherSuspendOnce() async throws {
+        let pty = try DrainedPseudoTerminal()
+        defer { pty.close() }
+
+        let app = EnvironmentApp()
+        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
+        var stopCount = 0
+        application.stopProcess = { stopCount += 1 }
+        let loop = Task { try await application.run() }
+
+        let drew = await waitUntil { app.recorder.drawCount > 0 }
+        XCTAssertTrue(drew, "最初の描画が終わらない")
+        let drawsBefore = app.recorder.drawCount
+
+        // 1 回の `write(2)` で書く。分けると別々の回に読まれ、同じ時点に届いたことにならない。
+        var bytes: [UInt8] = [UInt8(ascii: "z"), 0x1A]
+        _ = write(pty.master, &bytes, bytes.count)
+        let redrew = await waitUntil { app.recorder.drawCount > drawsBefore }
+        XCTAssertTrue(redrew, "再開した後に画面が描き直されていない")
+        XCTAssertEqual(stopCount, 1)
+
+        pty.write(UInt8(ascii: "q"))
+        try await waitForLoop(loop)
+    }
+
+    /// 最初の `.resize` を受け取った `TerminalApp.handle(_:)` から呼び出した `SuspendAction` でも一時停止し、再開した後に端末デバイスを設定し直せなければ、それ以降は描かずに `Application.run()` が戻る。
     func testResumeFailureOnFirstResizeEndsRun() async throws {
         let pty = try DrainedPseudoTerminal()
         defer { pty.close() }
@@ -220,14 +294,18 @@ final class EnvironmentTests: XCTestCase {
         let application = Application(root: app, options: testOptions, terminal: pty.terminal())
         let slave = pty.slave
         let pipeReadEnd = pipeDescriptors[0]
+        var drawsBeforeStop: [Int] = []
+        let recorder = app.recorder
         application.stopProcess = {
+            drawsBeforeStop.append(recorder.drawCount)
             replaceWithNonTerminal(slave, by: pipeReadEnd)
         }
         let loop = Task { try await application.run() }
 
         try await waitForLoop(loop)
 
-        XCTAssertEqual(app.recorder.drawCount, 0, "再開に失敗した後も描いた")
+        XCTAssertEqual(drawsBeforeStop.count, 1, "最初の .resize で呼び出した SuspendAction で一時停止していない")
+        XCTAssertEqual(app.recorder.drawCount, drawsBeforeStop.first, "再開に失敗した後も描いた")
     }
 
     // MARK: - 補助
@@ -372,15 +450,6 @@ private struct EnvironmentApp: TerminalApp {
     /// `SuspendAction` を呼び出す。
     func suspendNow() {
         suspend()
-    }
-
-    /// `CopyToClipboardAction` で `text` をクリップボードへ渡す。
-    ///
-    /// - Parameters:
-    ///   - text: クリップボードへ渡す文字列。
-    /// - Returns: `CopyToClipboardAction` が返した値。
-    func copyNow(_ text: String) -> Bool {
-        copyToClipboard(text)
     }
 
     func handle(_ event: InputEvent) -> EventResult {

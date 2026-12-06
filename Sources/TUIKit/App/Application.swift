@@ -27,6 +27,8 @@ public final class Application<Root: TerminalApp> {
     private var reportedSize = Size.zero
     private var isRunning = false
     private var hasRun = false
+    /// ``SuspendAction`` が呼び出され、まだ一時停止していなければ `true`。
+    private var isSuspendRequested = false
     /// `Application.draw()` を呼び出した回数。
     private var drawCount = 0
     /// 最後に `Application.draw()` を呼び出した時刻。まだ呼び出していなければ `-Double.infinity`。
@@ -72,14 +74,14 @@ public final class Application<Root: TerminalApp> {
         context.focus.stopsDelivering = { root.isFinished }
         // `.motion` 以外でも有効にしたくなるが、`.buttons` ではボタンを離した後の移動が届かないので、押した位置の `View` に `true` を渡したまま、次にボタンを押すかホイールを回すまで `false` を渡せない。
         context.hover.isEnabled = options.mouseTracking == .motion
-        // `Application.isRunning` を確かめずに呼び出してはいけない。打ち切りに応じない `View.task(_:)` の `Task` が、`Application.run()` が戻った後に `SuspendAction` を呼び出すと、プロセスを止め、再開した後に端末デバイスを raw モードへ戻したまま、誰も元に戻さない。
         context.actions.copyToClipboard = { [weak self] text, limit in
-            guard let self, isRunning else { return false }
-            return copyToClipboard(text, limit: limit)
+            self?.copyToClipboard(text, limit: limit) ?? false
         }
+        // ここで `Application.suspend()` を呼び出したくなるが、`TerminalApp.handle(_:)` の途中で再開に失敗すると、`Application.run()` を終えると決めた後も、同じ時点に届いていた残りの `InputEvent` を渡し続ける。`Application.run()` が戻った後に呼び出されると、再開した後に端末デバイスを raw モードへ戻したまま、誰も元に戻さない。
         context.actions.suspend = { [weak self] in
-            guard let self, isRunning else { return }
-            suspend()
+            guard let self else { return }
+            isSuspendRequested = true
+            eventQueue.post(.wake)
         }
     }
 
@@ -116,16 +118,16 @@ public final class Application<Root: TerminalApp> {
     ///
     /// - Postcondition: 再開したら画面全体を描き直し、改めて `.resize` を通知する。
     ///   ``Terminal/reactivate()`` がエラーを投げたら、`Application.isRunning` を `false` にする。
+    /// - Postcondition: `Application.isSuspendRequested` は `false`。
     /// - Note: `ApplicationOptions.suspendsOnControlZ` が有効なら、``TerminalApp/handle(_:)`` が `.ignored` を返した Ctrl+Z で自動的に呼び出される。
     func suspend() {
+        isSuspendRequested = false
         terminal.deactivate()
         stopProcess()
         // 自分で送った SIGTSTP と、再開の SIGCONT をループで二重に処理しない。
         _ = SignalWatcher.consumeSuspend()
         _ = SignalWatcher.consumeContinue()
         resumeTerminal()
-        // ループを起こさずに済ませてはいけない。`Task` から呼び出されたとき、次の `LoopEvent` が届くまで描き直されず、再開した後の画面が空のまま残る。
-        eventQueue.post(.wake)
     }
 
     /// 文字列をクリップボードへ渡す。
@@ -175,14 +177,13 @@ public final class Application<Root: TerminalApp> {
         buffer.resize(to: terminal.size())
         renderer.invalidate()
 
-        // `Application.isRunning` を立てるのを、最初の `.resize` を渡した後へ動かしてはいけない。`TerminalApp.handle(_:)` が `SuspendAction` を呼び出し、再開した後に `Terminal.reactivate()` が失敗して `Application.isRunning` を下ろしても、立て直して、raw モードでない端末デバイスへ描き続ける。
-        isRunning = true
-
         reportedSize = buffer.size
         _ = root.handle(.resize(buffer.size))
 
+        isRunning = true
+
         let inputStopped = startReadingInput()
-        if root.isFinished || !isRunning {
+        if root.isFinished {
             eventQueue.post(.wake)
         } else {
             draw()
@@ -192,7 +193,7 @@ public final class Application<Root: TerminalApp> {
         // 溜まった数だけ描き直しが走り、後から届いたキーが `handle(_:)` に届くまでの遅れが伸び続ける。
         loop: for await _ in eventQueue.arrivals {
             // 先頭で `TerminalApp.isFinished` を読むのをやめてはいけない。最初の `.resize` で `true` になったときも周回の後半へ進み、ウィンドウサイズが変わっていれば、終了を宣言した後の `TerminalApp.handle(_:)` へ `.resize` を渡す。
-            if root.isFinished || !isRunning { break loop }
+            if root.isFinished { break loop }
 
             let events = eventQueue.take()
             if events.isEmpty { continue loop }
@@ -220,7 +221,7 @@ public final class Application<Root: TerminalApp> {
 
             if SignalWatcher.consumeTermination() { break loop }
 
-            if SignalWatcher.consumeSuspend() {
+            if SignalWatcher.consumeSuspend() || isSuspendRequested {
                 isIdle = false
                 suspend()
                 if !isRunning { break loop }
@@ -341,7 +342,7 @@ public final class Application<Root: TerminalApp> {
     ///
     /// - Parameters:
     ///   - event: 渡す ``InputEvent``。
-    /// - Returns: ループを続けるなら `true`。``View`` か ``TerminalApp/handle(_:)`` へ渡した後に ``TerminalApp/isFinished`` が `true` か、`Application.isRunning` が `false` なら `false`。
+    /// - Returns: ループを続けるなら `true`。``View`` か ``TerminalApp/handle(_:)`` へ渡した後に ``TerminalApp/isFinished`` が `true` なら `false`。
     private func deliver(_ event: InputEvent) -> Bool {
         let isHandledByView: Bool
         switch event {
@@ -354,12 +355,11 @@ public final class Application<Root: TerminalApp> {
         case .resize, .focus:
             isHandledByView = false
         }
-        // `Application.isRunning` を確かめずに続けてはいけない。`View.onKeyPress(_:action:)` のクロージャなどから呼び出した `SuspendAction` で、再開した後に `Terminal.reactivate()` が失敗すると、`Application.run()` を終えると決めた後も、同じ時点に届いていた残りの `InputEvent` を `TerminalApp.handle(_:)` へ渡し続ける。
-        if root.isFinished || !isRunning { return false }
+        if root.isFinished { return false }
         if isHandledByView { return true }
 
         let result = root.handle(event)
-        if root.isFinished || !isRunning { return false }
+        if root.isFinished { return false }
 
         switch result {
         case .handled:
