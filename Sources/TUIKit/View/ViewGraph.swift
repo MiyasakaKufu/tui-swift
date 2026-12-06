@@ -162,7 +162,7 @@ final class ViewGraph {
         cursorPoints[node.id] = point
     }
 
-    /// `view` の ``State`` と ``FocusState`` を、`node` の記憶域へ結び付ける。
+    /// `view` の ``State`` と ``FocusState`` を `node` の記憶域へ、``Environment`` を `ViewGraph.environment` の `ApplicationActions` へ結び付ける。
     ///
     /// - Parameters:
     ///   - view: 結び付ける ``View`` か、``TerminalApp`` に準拠する型のインスタンス。
@@ -183,7 +183,7 @@ final class ViewGraph {
         }
     }
 
-    /// `view` の ``State`` を `node` の記憶域へ結び付けてから、`view` が ``RenderContext`` のメソッドに `child` 引数として渡しうる ``View`` を辿る。
+    /// `view` の ``State``・``FocusState``・``Environment`` を `ViewGraph.bindState(of:to:)` で結び付けてから、`view` が ``RenderContext`` のメソッドに `child` 引数として渡しうる ``View`` を辿る。
     ///
     /// ``PrimitiveView`` なら ``PrimitiveView/visitChildren(_:)`` が ``ViewVisitor/visit(_:slot:)`` に渡した ``ViewList/Element`` の ``View`` を、そうでなければ ``View/body`` の値の ``View`` を書いた位置が空の ``ViewList/Element`` にし、`slot` 引数を 0 として辿る。
     ///

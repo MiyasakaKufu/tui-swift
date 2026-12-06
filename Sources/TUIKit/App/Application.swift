@@ -27,6 +27,8 @@ public final class Application<Root: TerminalApp> {
     private var reportedSize = Size.zero
     private var isRunning = false
     private var hasRun = false
+    /// ``SuspendAction`` が呼び出され、まだ一時停止していなければ `true`。
+    private var isSuspendRequested = false
     /// `Application.draw()` を呼び出した回数。
     private var drawCount = 0
     /// 最後に `Application.draw()` を呼び出した時刻。まだ呼び出していなければ `-Double.infinity`。
@@ -49,7 +51,7 @@ public final class Application<Root: TerminalApp> {
     ///   - terminal: 使用する `Terminal`。省略すると標準入出力の記述子で作る。テストでは差し替える。
     /// - Precondition: `Root` はクラスではない。
     /// - Precondition: `options` の ``ApplicationOptions/maximumFrameRate`` は 0 より大きい。
-    /// - Postcondition: `root` の ``State``・``FocusState`` を付けたプロパティは、この ``Application`` が持つ記憶域に結び付いている。
+    /// - Postcondition: `root` の ``State``・``FocusState`` を付けたプロパティは、この ``Application`` が持つ記憶域に結び付いている。``Environment`` を付けたプロパティは、この ``Application`` に結び付いている。
     public init(
         root: Root,
         options: ApplicationOptions = .default,
@@ -72,6 +74,15 @@ public final class Application<Root: TerminalApp> {
         context.focus.stopsDelivering = { root.isFinished }
         // `.motion` 以外でも有効にしたくなるが、`.buttons` ではボタンを離した後の移動が届かないので、押した位置の `View` に `true` を渡したまま、次にボタンを押すかホイールを回すまで `false` を渡せない。
         context.hover.isEnabled = options.mouseTracking == .motion
+        context.actions.copyToClipboard = { [weak self] text, limit in
+            self?.copyToClipboard(text, limit: limit) ?? false
+        }
+        // ここで `Application.suspend()` を呼び出したくなるが、`TerminalApp.handle(_:)` の途中で再開に失敗すると、`Application.run()` を終えると決めた後も、同じ時点に届いていた残りの `InputEvent` を渡し続ける。`Application.run()` が戻った後に呼び出されると、再開した後に端末デバイスを raw モードへ戻したまま、誰も元に戻さない。
+        context.actions.suspend = { [weak self] in
+            guard let self else { return }
+            isSuspendRequested = true
+            eventQueue.post(.wake)
+        }
     }
 
     /// ループを終了させる。イベントハンドラの中からも呼び出せる。
@@ -104,19 +115,19 @@ public final class Application<Root: TerminalApp> {
     /// 端末デバイスの termios と、端末エミュレータへ送ったモードを元に戻してプロセスを止め、再開したら設定し直す。
     ///
     /// raw モードでは `ISIG` を無効にしているため、Ctrl+Z はシグナルにならずキーとして届く。
-    /// 一時停止したい ``TerminalApp`` に準拠する型は、そのキーを受け取ったときにこのメソッドを呼び出す。
     ///
     /// - Postcondition: 再開したら画面全体を描き直し、改めて `.resize` を通知する。
+    ///   ``Terminal/reactivate()`` がエラーを投げたら、`Application.isRunning` を `false` にする。
+    /// - Postcondition: `Application.isSuspendRequested` は `false`。
     /// - Note: `ApplicationOptions.suspendsOnControlZ` が有効なら、``TerminalApp/handle(_:)`` が `.ignored` を返した Ctrl+Z で自動的に呼び出される。
-    public func suspend() {
+    func suspend() {
+        isSuspendRequested = false
         terminal.deactivate()
         stopProcess()
         // 自分で送った SIGTSTP と、再開の SIGCONT をループで二重に処理しない。
         _ = SignalWatcher.consumeSuspend()
         _ = SignalWatcher.consumeContinue()
         resumeTerminal()
-        // ループを起こさずに済ませてはいけない。`Task` から呼び出されたとき、次の `LoopEvent` が届くまで描き直されず、再開した後の画面が空のまま残る。
-        eventQueue.post(.wake)
     }
 
     /// 文字列をクリップボードへ渡す。
@@ -128,7 +139,7 @@ public final class Application<Root: TerminalApp> {
     /// - Note: 端末エミュレータが OSC 52 を拒否していれば、送ってもクリップボードは変わらない。
     ///   応答がないため、戻り値では区別できない。
     @discardableResult
-    public func copyToClipboard(_ text: String, limit: Int = ANSI.clipboardLimit) -> Bool {
+    func copyToClipboard(_ text: String, limit: Int = ANSI.clipboardLimit) -> Bool {
         terminal.copyToClipboard(text, limit: limit)
     }
 
@@ -210,7 +221,7 @@ public final class Application<Root: TerminalApp> {
 
             if SignalWatcher.consumeTermination() { break loop }
 
-            if SignalWatcher.consumeSuspend() {
+            if SignalWatcher.consumeSuspend() || isSuspendRequested {
                 isIdle = false
                 suspend()
                 if !isRunning { break loop }

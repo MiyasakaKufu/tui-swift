@@ -9,7 +9,7 @@ import XCTest
 import CTUITestSupport
 @testable import TUIKit
 
-/// キーと、ループの外から呼び出した `Application.stop()`・`Application.suspend()` がループへ渡るかと、`TerminalApp.isFinished` でループが終わるかを、疑似端末（pty）の上で確かめる。
+/// キーと、ループの外から呼び出した `Application.stop()` がループへ渡るかと、`TerminalApp.isFinished` でループが終わるかを、疑似端末（pty）の上で確かめる。
 @MainActor
 final class ApplicationLoopTests: XCTestCase {
 
@@ -103,36 +103,6 @@ final class ApplicationLoopTests: XCTestCase {
         XCTAssertTrue(drew, "最初の描画が終わらない")
 
         application.stop()
-        try await waitForLoop(loop)
-    }
-
-    /// ループの外から呼び出した `Application.suspend()` で、キーを待たずに再開後の画面を描き直す。
-    func testSuspendFromOutsideLoopRedrawsWithoutKeys() async throws {
-        let pty = try PseudoTerminal()
-        defer { pty.close() }
-        XCTAssertEqual(setTerminalSize(pty.master, Size(width: 40, height: 6)), 0)
-
-        let reader = OutputReader(descriptor: pty.master)
-        let capture = startCapturing(reader)
-        defer { capture.cancel() }
-
-        let app = LoopRecordingApp()
-        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
-        // 本当に止めるとテストプロセスまで止まるので、止める処理だけ差し替える。
-        application.stopProcess = {}
-        let loop = Task { try await application.run() }
-
-        let drew = await waitUntil(timeout: 5) { app.recorder.hasDrawnOnce }
-        XCTAssertTrue(drew, "最初の描画が終わらない")
-        let drawsBefore = app.recorder.drawCount
-
-        application.suspend()
-
-        // 描き直されるまで、キーのバイトを書いてはいけない。キーで描き直されたのかどうかが分からなくなる。
-        let redrew = await waitUntil(timeout: 5) { app.recorder.drawCount > drawsBefore }
-        XCTAssertTrue(redrew, "再開した後に画面が描き直されていない")
-
-        writeByte(pty.master, UInt8(ascii: "q"))
         try await waitForLoop(loop)
     }
 

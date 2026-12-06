@@ -152,7 +152,10 @@ private struct DemoScreen: View {
     @State private var nameState = TextFieldState()
     @State private var noteState = TextFieldState()
     @State private var isShowingDialog = false
+    @State private var clipboardMessage = "（一覧で c を押すと、選択中の項目名を渡します）"
     @FocusState private var focusedField: Field?
+    @Environment(\.copyToClipboard) private var copyToClipboard
+    @Environment(\.suspend) private var suspend
 
     var body: some View {
         VStack(spacing: 0) {
@@ -164,6 +167,14 @@ private struct DemoScreen: View {
                     .focused($focusedField, equals: .list)
                     .onKeyPress(.character("d")) {
                         isShowingDialog = true
+                        return .handled
+                    }
+                    .onKeyPress(.character("c")) {
+                        copySelectedItem()
+                        return .handled
+                    }
+                    .onKeyPress(.character("z")) {
+                        suspend()
                         return .handled
                     }
                     .flexible(horizontal: 2, vertical: 1)
@@ -185,6 +196,7 @@ private struct DemoScreen: View {
         VStack(spacing: 1) {
             Text("選択中: \(items.indices.contains(selection) ? items[selection] : "-")", wrap: .word).bold()
             Text("ウィンドウサイズ: \(terminalSize.width) x \(terminalSize.height)").foregroundStyle(.secondary)
+            Text("クリップボード: \(clipboardMessage)", wrap: .word)
             Text("TerminalApp.handle(_:) に届いた入力: \(lastEventDescription)", wrap: .word)
 
             VStack(spacing: 0) {
@@ -221,6 +233,17 @@ private struct DemoScreen: View {
         .padding(horizontal: 1)
     }
 
+    /// 選択中の項目名をクリップボードへ渡し、渡せたかを `clipboardMessage` に書く。
+    private func copySelectedItem() {
+        guard items.indices.contains(selection) else { return }
+        let item = items[selection]
+        if copyToClipboard(item) {
+            clipboardMessage = "「\(item)」を渡しました"
+        } else {
+            clipboardMessage = "長すぎて渡せませんでした"
+        }
+    }
+
     /// `field` がフォーカスを持つ間だけ目立たせる、枠線の文字色を返す。
     ///
     /// - Parameters:
@@ -237,8 +260,7 @@ private struct Footer: View {
         "Tab / クリック 移動",
         "↑↓/jk 選択",
         "ホイール スクロール",
-        "d ダイアログ（一覧で）",
-        "Ctrl+Z 一時停止",
+        "一覧で d ダイアログ c コピー z 一時停止",
         "Esc 終了",
     ]
 
