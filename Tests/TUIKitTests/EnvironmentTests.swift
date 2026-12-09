@@ -38,7 +38,7 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertEqual(recorder.records, ["suspend"])
     }
 
-    /// `View.onKeyPress(_:action:)` のクロージャから `SetWindowTitleAction`・`SetCursorShapeAction` を呼び出すと、`Application.setWindowTitle(_:)`・`Application.setCursorShape(_:)` へ値が渡る。
+    /// `View.onKeyPress(_:action:)` のクロージャから `SetWindowTitleAction`・`SetCursorShapeAction` を呼び出すと、`ApplicationActions.setWindowTitle`・`ApplicationActions.setCursorShape` へ値が渡る。
     func testKeyPressActionSetsWindowTitleAndCursorShape() async {
         let recorder = ActionRecorder()
         let harness = FocusHarness(size: Size(width: 20, height: 3)) { ActionListView(recorder: recorder) }

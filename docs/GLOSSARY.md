@@ -67,7 +67,7 @@
 | フォーカスを保持し、たどった `View` の一覧からフォーカスを決め、`InputEvent` を `View` へ渡すクラス | `FocusController` | internal。`ViewGraph` を参照しない |
 | `MouseEvent` が届くたびにマウスポインタが上にある `View` を決め、変わったら `View.onHover(perform:)` のクロージャを呼び出すクラス | `HoverController` | internal。`ApplicationOptions.mouseTracking` が `.motion` でなければ呼び出さない |
 | `ViewGraph` が、`State` などを結び付けるときと描画するときに `View` へ渡すもの | `ViewEnvironment` | internal。今は `FocusController` と `ApplicationActions` を持つ |
-| `CopyToClipboardAction`・`SuspendAction` を呼び出したときに実行する処理を持ち、`ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中での呼び出しでプロセスを止めるクラス | `ApplicationActions` | internal |
+| `CopyToClipboardAction`・`SuspendAction`・`SetWindowTitleAction`・`SetCursorShapeAction` を呼び出したときに実行する処理を持ち、`ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中での呼び出しでプロセスを止めるクラス | `ApplicationActions` | internal |
 | `View` の拡張として定義された `View.padding(_: EdgeInsets)`・`View.border(_:color:title:)` などのメソッド | `View` の拡張メソッド | 個々のメソッドは名前で書く |
 | `Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型 | `ListView`・`TextField`・`ProgressBar` | まとめて書くときは「`Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型」 |
 | `TextFieldState.cursor`・`ListState.scrollOffset` などを持つクラス | `ListState`・`TextFieldState` | 2 つをまとめる語は置かない |
@@ -119,7 +119,7 @@
 
 | 指すもの | 書き方 | 補足 |
 |---|---|---|
-| `Application` のメソッドのうち、文字列をクリップボードへ渡すものと、端末デバイスの termios と端末エミュレータへ送ったモードを元に戻してプロセスを止めるもの | `Application.copyToClipboard(_:limit:)`・`Application.suspend()` | internal。2 つをまとめる語は置かない。TUIKit アプリからは `CopyToClipboardAction`・`SuspendAction` を通じて呼び出す |
+| `Application` のメソッドのうち、文字列をクリップボードへ渡すもの、端末デバイスの termios と端末エミュレータへ送ったモードを元に戻してプロセスを止めるもの、ウィンドウタイトルとアイコン名を設定するもの、カーソルの形と点滅の有無を切り替えるもの | `Application.copyToClipboard(_:limit:)`・`Application.suspend()`・`Application.setWindowTitle(_:)`・`Application.setCursorShape(_:)` | internal。4 つをまとめる語は置かない。TUIKit アプリからは `CopyToClipboardAction`・`SuspendAction`・`SetWindowTitleAction`・`SetCursorShapeAction` を通じて呼び出す |
 | `TerminalApp` に準拠する型のインスタンスプロパティで、`Application` が `Application.draw()` のたびにプロパティの値を取得するもの | 名前で書く（`TerminalApp.cursorPosition` など） | |
 | `Application` が保持するプロパティとその型で、すべての `View` がプロパティの値を取得するもの | 名前で書く（`ApplicationOptions.ambiguousWidth` など） | まとめる語は置かない |
 
@@ -147,5 +147,5 @@
 | `HierarchicalShapeStyle` | `.primary` と `.secondary` だけ。セカンダリレベルを `View.foregroundStyle(_:_:)` で決めていなければ、プライマリレベルに `TextAttributes.dim`（SGR 2）を足したものになる |
 | `View.tint(_:)` | 引数は `Color?`。決めていなければ、アクセントカラーではなくプライマリレベルの文字色を使う。使うのは `ProgressBar` の進んだ部分と `ListView` の選択行で、選択行はティントカラーを文字色にして反転（SGR 7）した `Style` で描く |
 | `Environment` | 外側の `View` から値を変える `View.environment(_:_:)` は無い。読めるのは `EnvironmentValues` のプロパティだけ |
-| `EnvironmentValues` | プロパティは `EnvironmentValues.copyToClipboard`・`EnvironmentValues.suspend` だけで、TUIKit を使う開発者は足せない。どちらも代入できない |
+| `EnvironmentValues` | プロパティは `EnvironmentValues.copyToClipboard`・`EnvironmentValues.suspend`・`EnvironmentValues.setWindowTitle`・`EnvironmentValues.setCursorShape` だけで、TUIKit を使う開発者は足せない。どれも代入できない |
 | `View.background(_:)` | `BackgroundView.content` とその内側の `View` が書き込む `Cell` の背景色も、引数の色になる。`ZStack`・`View.overlay(_:horizontal:vertical:)` で上に重ねた `View` には伝わらず、下の背景色は透けない |
