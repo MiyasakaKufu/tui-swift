@@ -34,9 +34,11 @@ struct DemoApp: TerminalApp {
         "View の重ね描きとダイアログ",
         "マウスポインタが上にある View の強調",
         "View.task(_:) で読み込んだ一覧の表示",
+        "Spinner による読み込み中の表示",
     ]
 
     @State private var items = DemoApp.placeholderItems
+    @State private var isLoading = true
     @State private(set) var isFinished = false
     @State private var progress = 0.35
     @State private var lastEventDescription = "（まだ入力はありません）"
@@ -45,6 +47,7 @@ struct DemoApp: TerminalApp {
     var body: some View {
         DemoScreen(
             items: items,
+            isLoading: isLoading,
             progress: progress,
             lastEventDescription: lastEventDescription,
             terminalSize: terminalSize
@@ -52,6 +55,7 @@ struct DemoApp: TerminalApp {
         .tint(.green)
         .task {
             items = await DemoApp.loadItems()
+            isLoading = false
         }
     }
 
@@ -141,6 +145,7 @@ private struct DemoScreen: View {
     }
 
     let items: [String]
+    let isLoading: Bool
     let progress: Double
     let lastEventDescription: String
     let terminalSize: Size
@@ -202,6 +207,13 @@ private struct DemoScreen: View {
             VStack(spacing: 0) {
                 Text("進捗（一覧で + / - を押すと増減）").foregroundStyle(.secondary)
                 ProgressBar(value: progress, showsPercentage: true)
+            }
+
+            if isLoading {
+                HStack(spacing: 1) {
+                    Spinner()
+                    Text("一覧を読み込んでいます").foregroundStyle(.secondary)
+                }
             }
 
             VStack(spacing: 0) {

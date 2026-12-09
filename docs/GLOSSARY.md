@@ -72,7 +72,7 @@
 | `EnvironmentValues` のプロパティの型で、`Environment` で読み、関数のように呼び出す `CopyToClipboardAction`・`SuspendAction`・`SetWindowTitleAction`・`SetCursorShapeAction` | `EnvironmentValues` の操作 | 個々の型は名前で書く |
 | `EnvironmentValues` の操作を呼び出したときに実行する処理を持ち、`ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中での呼び出しでプロセスを止めるクラス | `ApplicationActions` | internal |
 | `View` の拡張として定義された `View.padding(_: EdgeInsets)`・`View.border(_:color:title:)` などのメソッド | `View` の拡張メソッド | 個々のメソッドは名前で書く |
-| `Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型 | `ListView`・`TextField`・`ProgressBar` | まとめて書くときは「`Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型」 |
+| `Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型 | `ListView`・`TextField`・`ProgressBar`・`Spinner` | まとめて書くときは「`Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型」 |
 | `TextFieldState.cursor`・`ListState.scrollOffset` などを持つクラス | `ListState`・`TextFieldState` | 2 つをまとめる語は置かない |
 | 別の場所にあるプロパティの値を取得し、書き換える型 | `Binding` | |
 | `TextField` の `text:` 引数と `ListView` の `selection:` 引数に、`Binding` で渡すプロパティ。`TerminalApp` か `View` に準拠する型の、`@State` を付けたプロパティ | `Binding` で渡すプロパティ | |
@@ -148,7 +148,7 @@
 | `ViewBuilder` | `ViewList` を返す。`if`-`else` の 2 つの分岐に書いた `View` は、型が同じでも別の `View` として扱う |
 | `View.foregroundStyle(_: Color)`・`View.foregroundStyle(_:_:)` | 引数は `Color` か `HierarchicalShapeStyle`。`ShapeStyle` は無く、グラデーションなどは渡せない。`foregroundStyle(_:_:_:)` は無い |
 | `HierarchicalShapeStyle` | `.primary` と `.secondary` だけ。セカンダリレベルを `View.foregroundStyle(_:_:)` で決めていなければ、プライマリレベルに `TextAttributes.dim`（SGR 2）を足したものになる |
-| `View.tint(_:)` | 引数は `Color?`。決めていなければ、アクセントカラーではなくプライマリレベルの文字色を使う。使うのは `ProgressBar` の進んだ部分と `ListView` の選択行で、選択行はティントカラーを文字色にして反転（SGR 7）した `Style` で描く |
+| `View.tint(_:)` | 引数は `Color?`。決めていなければ、アクセントカラーではなくプライマリレベルの文字色を使う。使うのは `ProgressBar` の進んだ部分、`Spinner` の文字、`ListView` の選択行で、選択行はティントカラーを文字色にして反転（SGR 7）した `Style` で描く |
 | `Environment` | 外側の `View` から値を変える `View.environment(_:_:)` は無い。読めるのは `EnvironmentValues` のプロパティだけ |
 | `EnvironmentValues` | プロパティは `EnvironmentValues.copyToClipboard`・`EnvironmentValues.suspend`・`EnvironmentValues.setWindowTitle`・`EnvironmentValues.setCursorShape` だけで、TUIKit を使う開発者は足せない。どれも代入できない |
 | `View.background(_:)` | `BackgroundView.content` とその内側の `View` が書き込む `Cell` の背景色も、引数の色になる。`ZStack`・`View.overlay(_:horizontal:vertical:)` で上に重ねた `View` には伝わらず、下の背景色は透けない |
