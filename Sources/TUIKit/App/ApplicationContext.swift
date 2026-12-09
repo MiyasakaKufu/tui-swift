@@ -29,7 +29,7 @@ final class ApplicationContext {
     /// `makeView` が返す ``View`` を `ViewPath.root` に置いて `Application.draw()` の 1 回分を描き、`present` に渡す。
     ///
     /// - Parameters:
-    ///   - makeView: ``Application`` が最初にメソッドを呼び出す ``View`` を返すクロージャ。描くたびに呼び出す。
+    ///   - makeView: ``TerminalApp/body`` の値の ``View`` を返すクロージャ。描くたびに呼び出す。
     ///   - buffer: 描画先の ``Buffer``。画面全体として扱い、描く前に空にする。
     ///   - ambiguousWidth: ``Cell`` の数を数えるときに使う ``DisplayWidth/AmbiguousWidth``。
     ///   - present: 描き終えた ``Buffer`` を受け取るクロージャ。

@@ -60,7 +60,7 @@ struct Counter: TerminalApp {
 
 `@main` はファイル名 `main.swift` では使えないため、ファイル名は型名に合わせる。
 
-`Application` の起動時に渡す `ApplicationOptions` は、`TerminalApp.options` が返す。マウス（`ApplicationOptions.mouseTracking`）と
+起動時の設定 `ApplicationOptions` は、`TerminalApp.options` が返す。マウス（`ApplicationOptions.mouseTracking`）と
 フォーカス通知（`ApplicationOptions.reportsFocus`）は、初期値では無効になっている。
 
 ```swift

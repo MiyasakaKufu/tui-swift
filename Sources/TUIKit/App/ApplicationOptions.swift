@@ -1,4 +1,4 @@
-/// `Application` の起動時の設定。
+/// ``TerminalApp/options`` が返す、起動時の設定。
 public struct ApplicationOptions: Sendable {
     /// 端末エミュレータの代替画面（alternate screen）へ切り替える（終了時に元の画面が戻る）。
     public var usesAlternateScreen: Bool
@@ -35,7 +35,7 @@ public struct ApplicationOptions: Sendable {
     /// - Precondition: 0 より大きい。
     /// - Note: 状態が変わるか ``InputEvent`` が届いたときにだけ描くので、何も起きていなければこの回数まで描くことはない。
     public var maximumFrameRate: Double
-    /// ``TerminalApp/handle(_:)`` が `.ignored` を返した Ctrl+C で ``Application`` を終了する。
+    /// ``TerminalApp/handle(_:)`` が `.ignored` を返した Ctrl+C でイベントループを抜ける。
     ///
     /// - Note: raw モードでは `ISIG` を無効にしているため Ctrl+C は SIGINT にならない。
     ///   この設定がなければ、``TerminalApp/isFinished`` を `true` にしない TUIKit アプリを端末エミュレータから止められなくなる。

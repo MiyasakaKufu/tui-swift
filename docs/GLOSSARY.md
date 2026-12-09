@@ -20,12 +20,13 @@
 12. 規則 2 と規則 5 は、表の「指すもの」と「補足」に書く語にも当てる。ただし、辞書に別の語義があるかではなく、使う文の中でほかの語義に読まれないかで判定する。使い方にあたる語義が辞書にない語（「読む」など）は使わない。
 13. 読み違いを防ぐために語を足したときは、足した語ごとに、(0) 足さなくても読み違いが起きるか、(1) 足した語が書きたいことから外れていないか、(2) 足した語が別の読みを加えていないかを、その語を使う文の中で確かめる。
 
-## プログラムと `Application`
+## プログラムとイベントループ
 
 | 指すもの | 書き方 | 補足 |
 |---|---|---|
 | TUIKit を使う開発者が書き、`@main` を付けるか、別の型のメソッドから起動する型 | `TerminalApp` に準拠する型 | |
-| 端末デバイスを raw モードにし、`InputReader` が端末デバイスから受け取ったバイト列を `InputEvent` にすることと `Buffer` を端末デバイスへ書き出すことを繰り返し、終了時に端末デバイスの termios と、端末エミュレータへ送ったモードを元に戻す型 | `Application` | |
+| 端末デバイスを raw モードにし、`InputReader` が端末デバイスから受け取ったバイト列を `InputEvent` にすることと `Buffer` を端末デバイスへ書き出すことを繰り返し、終了時に端末デバイスの termios と、端末エミュレータへ送ったモードを元に戻す型 | `Application` | internal。作るのは `TerminalApp.run()` だけ。public な宣言の DocC・README では、この型を主語にせず、イベントループで書く |
+| `TerminalApp.run()` が端末デバイスを raw モードにしてから元に戻すまでの間、`InputEvent` を `View` と `TerminalApp.handle(_:)` へ渡すことと画面の更新を繰り返すループ | イベントループ | internal の `Application.run()` が回す。`TerminalApp.isFinished` が `true` になったとき、`ApplicationOptions.quitsOnControlC` が有効で Ctrl+C が届いたとき、終了シグナルを受け取ったときに抜ける |
 | 端末デバイスへの書き出しと termios の書き換え、端末エミュレータへ送るモードの切り替えを行う型 | `Terminal` | |
 | `Terminal.inputDescriptor`・`Terminal.outputDescriptor` がつながり、`isatty` が真になる文字デバイス（POSIX の terminal device） | 端末デバイス | |
 | DEC VT102 などの機器を模倣し、端末デバイスへ書き出されたバイト列を解釈して表示するプログラム（xterm など）。端末デバイスが POSIX の pseudo-terminal の subsidiary device のときは、対になる manager device を操作する | 端末エミュレータ | |
@@ -33,8 +34,9 @@
 | TUIKit を使って作ったプログラム（`Sources/TUIDemo` のデモを含む） | TUIKit アプリ | 「アプリ」を単独で使わない |
 | TUIKit を使ってプログラムを書く人 | TUIKit を使う開発者 | |
 | TUIKit アプリを端末エミュレータで操作する人 | TUIKit アプリを端末エミュレータで操作する人 | |
-| `Application` の起動時に渡す、`ApplicationOptions.mouseTracking`・`ApplicationOptions.reportsFocus` などのプロパティを持つ型 | `ApplicationOptions` | 個々のプロパティは名前で書く |
-| `Application.draw()` の 1 回の呼び出し | `Application.draw()` の 1 回 | |
+| `TerminalApp.options` が返す、`ApplicationOptions.mouseTracking`・`ApplicationOptions.reportsFocus` などのプロパティを持つ、起動時の設定の型 | `ApplicationOptions` | 個々のプロパティは名前で書く |
+| イベントループが、`TerminalApp.body` の値の `View` をたどり、レイアウトを計算して `Buffer` へ書き込み、`Renderer` で端末デバイスへ書き出す 1 回 | 画面の更新の 1 回 | internal の `Application.draw()` の 1 回の呼び出し。internal な宣言の DocC・`//` コメントでメソッドを指すときは `Application.draw()` と書く。「描画」は `View.render(into:rect:context:)` で `Buffer` へ書き込む段階を指すので、この意味では使わない |
+| `TerminalApp.body` の値で、イベントループが画面の更新のたびに最初にメソッドを呼び出す `View` | `TerminalApp.body` の値の `View` | |
 
 ## `View`
 
@@ -47,16 +49,16 @@
 | 自分の `LayoutTraits` を返すメソッド | `View.layoutTraits(context:)` | |
 | `Buffer` の `Cell` に文字と `Style` を書き込むメソッド | `View.render(into:rect:context:)` | |
 | 別の `View` の `View.sizeThatFits(_:context:)`・`View.layoutTraits(context:)`・`View.render(into:rect:context:)` を呼び出すために、`View` が `context` 引数で受け取る型 | `RenderContext` | `View` は、この引数の `RenderContext.sizeThatFits(of:slot:proposal:)`・`RenderContext.layoutTraits(of:slot:)`・`RenderContext.render(_:slot:into:rect:)` に、別の `View` を持つ `ViewList.Element` を `child` 引数として渡して呼び出す。「`child` 引数として渡す `View`」は、`child` 引数の `ViewList.Element` の `View` を指す |
-| `Application` が最初にメソッドを呼び出す `View` から、`RenderContext` のメソッドか `ViewVisitor` に `child` 引数として渡された `ViewList.Element` の `View` を順にたどったときの、`ViewPath.Component` の並び | `ViewPath` | internal。`View.body` の値の `View` は、書いた位置が空の `ViewList.Element` にして `slot` 引数 0 とともに渡す |
+| `TerminalApp.body` の値の `View` から、`RenderContext` のメソッドか `ViewVisitor` に `child` 引数として渡された `ViewList.Element` の `View` を順にたどったときの、`ViewPath.Component` の並び | `ViewPath` | internal。`View.body` の値の `View` は、書いた位置が空の `ViewList.Element` にして `slot` 引数 0 とともに渡す |
 | `RenderContext` のメソッドか `ViewVisitor.visit(_:slot:)` に渡された `slot` 引数と、書いた位置または `View.id(_:)` の引数の組（`.element(slot:key:)`） | `ViewPath.Component` | internal |
-| `RenderContext` のメソッドに `child` 引数として渡しうる `ViewList.Element` を、`slot` 引数とともに `ViewVisitor` に渡す、`PrimitiveView` の要件のメソッド | `PrimitiveView.visitChildren(_:)` | `Application.draw()` のたびに、レイアウトの計算と描画より前に呼び出される |
+| `RenderContext` のメソッドに `child` 引数として渡しうる `ViewList.Element` を、`slot` 引数とともに `ViewVisitor` に渡す、`PrimitiveView` の要件のメソッド | `PrimitiveView.visitChildren(_:)` | 画面の更新のたびに、レイアウトの計算と描画より前に呼び出される |
 | `PrimitiveView.visitChildren(_:)` で `View` を受け取る型 | `ViewVisitor` | 受け取るメソッドは `ViewVisitor.visit(_:slot:)` |
-| `ViewPath` と型が同じ `View` に、`Application.draw()` をまたいで使われ続けるクラス | `ViewNode` | internal。`ViewNode.id` が同じなら、同じ `View` として扱われる |
+| `ViewPath` と型が同じ `View` に、画面の更新をまたいで使われ続けるクラス | `ViewNode` | internal。`ViewNode.id` が同じなら、同じ `View` として扱われる |
 | `View.id(_:)` に渡した引数。`ViewPath.Component` の `.element(slot:key:)` の `key` に、書いた位置の代わりに入る | `View.id(_:)` の引数 | |
 | `ViewBuilder` が作る、要素ごとに書いた位置を持つ `View` の並び | `ViewList` | 要素は `ViewList.Element`。`ViewList.Element` を作れるのは TUIKit の中だけ |
 | `ViewBuilder` のクロージャで `View` を書いた位置。クロージャに並べた順番、`if`-`else` のどちらの分岐か、`for` の何回目かで決まる | 書いた位置 | internal の `ViewList.Element.position`。`if` と `for` は、中の `View` の数に関わらず、並べた順番を 1 つだけ使う。`View` を 1 つだけ受け取るプロパティの `View` は、書いた位置が空 |
 | `RenderContext` のメソッドか `ViewVisitor.visit(_:slot:)` に、`ViewList.Element` とともに渡す番号。`ViewList.Element` を受け取ったプロパティごとに区別する | `slot` 引数 | 要素の位置は渡さない |
-| `View` か `TerminalApp` に準拠する型の格納プロパティに `@State` として付け、そのプロパティを `Application.draw()` をまたいで残す型 | `State` | プロパティは `ViewNode` が持つ。`$` で得る `Binding` は `State.projectedValue` |
+| `View` か `TerminalApp` に準拠する型の格納プロパティに `@State` として付け、そのプロパティを画面の更新をまたいで残す型 | `State` | プロパティは `ViewNode` が持つ。`$` で得る `Binding` は `State.projectedValue` |
 | `TextField`・`ListView` のうち、`InputEvent` の `.key`・`.paste` を最初に受け取る `View` がそうであること | フォーカス | 端末エミュレータのウィンドウが入力を受け取ること（`.focus`）は「端末エミュレータのフォーカス」と書き、「フォーカス」を単独で使わない |
 | Tab・Shift+Tab・クリック・`@FocusState` を付けたプロパティへの代入でフォーカスが移る `View` | フォーカスを受け取る `View` | 今は `TextField` と `ListView` |
 | 端末エミュレータがマウスの位置として `MouseEvent.position` で知らせる、画面上の位置を指す印 | マウスポインタ | 「マウスカーソル」「カーソル」は使わない。「カーソル」は端末エミュレータのカーソルと `TextFieldState.cursor` を指す |
@@ -67,7 +69,8 @@
 | フォーカスを保持し、たどった `View` の一覧からフォーカスを決め、`InputEvent` を `View` へ渡すクラス | `FocusController` | internal。`ViewGraph` を参照しない |
 | `MouseEvent` が届くたびにマウスポインタが上にある `View` を決め、変わったら `View.onHover(perform:)` のクロージャを呼び出すクラス | `HoverController` | internal。`ApplicationOptions.mouseTracking` が `.motion` でなければ呼び出さない |
 | `ViewGraph` が、`State` などを結び付けるときと描画するときに `View` へ渡すもの | `ViewEnvironment` | internal。今は `FocusController` と `ApplicationActions` を持つ |
-| `CopyToClipboardAction`・`SuspendAction` を呼び出したときに実行する処理を持ち、`ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中での呼び出しでプロセスを止めるクラス | `ApplicationActions` | internal |
+| `EnvironmentValues` のプロパティの型で、`Environment` で読み、関数のように呼び出す `CopyToClipboardAction`・`SuspendAction`・`SetWindowTitleAction`・`SetCursorShapeAction` | `EnvironmentValues` の操作 | 個々の型は名前で書く |
+| `EnvironmentValues` の操作を呼び出したときに実行する処理を持ち、`ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中での呼び出しでプロセスを止めるクラス | `ApplicationActions` | internal |
 | `View` の拡張として定義された `View.padding(_: EdgeInsets)`・`View.border(_:color:title:)` などのメソッド | `View` の拡張メソッド | 個々のメソッドは名前で書く |
 | `Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型 | `ListView`・`TextField`・`ProgressBar` | まとめて書くときは「`Sources/TUIKit/Widgets/` ディレクトリにある、`View` に準拠する型」 |
 | `TextFieldState.cursor`・`ListState.scrollOffset` などを持つクラス | `ListState`・`TextFieldState` | 2 つをまとめる語は置かない |
@@ -111,17 +114,17 @@
 
 | 指すもの | 書き方 | 補足 |
 |---|---|---|
-| `InputReader` が端末デバイスから受け取ったバイト列を `InputParser` が解釈したもの（`.key`・`.mouse` など）か、`Application` が端末デバイスの大きさの変化から作るもの（`.resize`）を表す型 | `InputEvent` | |
-| `Application.draw()` の 1 回で読んだもののうち、代入されたことを `Observation` に知らせるもの | 状態 | `@State` を付けたプロパティ、`ListState`、`TextFieldState`、`@Observable` を付けた型のプロパティ。変わると `Application.draw()` を行う |
+| `InputReader` が端末デバイスから受け取ったバイト列を `InputParser` が解釈したもの（`.key`・`.mouse` など）か、イベントループが端末デバイスの大きさの変化から作るもの（`.resize`）を表す型 | `InputEvent` | |
+| 画面の更新の 1 回で読んだもののうち、代入されたことを `Observation` に知らせるもの | 状態 | `@State` を付けたプロパティ、`ListState`、`TextFieldState`、`@Observable` を付けた型のプロパティ。変わると画面を更新する |
 | `TerminalApp` に準拠する型が `InputEvent` を受け取るメソッド | `TerminalApp.handle(_:)` | `ListState.handle(_:)`・`TextFieldState.handle(_: InputEvent)` は別の宣言。受け取るのは、どの `View` も処理しなかった `InputEvent` だけ |
 
-## `Application` と `TerminalApp`
+## イベントループと `TerminalApp`
 
 | 指すもの | 書き方 | 補足 |
 |---|---|---|
 | `Application` のメソッドのうち、文字列をクリップボードへ渡すものと、端末デバイスの termios と端末エミュレータへ送ったモードを元に戻してプロセスを止めるもの | `Application.copyToClipboard(_:limit:)`・`Application.suspend()` | internal。2 つをまとめる語は置かない。TUIKit アプリからは `CopyToClipboardAction`・`SuspendAction` を通じて呼び出す |
-| `TerminalApp` に準拠する型のインスタンスプロパティで、`Application` が `Application.draw()` のたびにプロパティの値を取得するもの | 名前で書く（`TerminalApp.cursorPosition` など） | |
-| `Application` が保持するプロパティとその型で、すべての `View` がプロパティの値を取得するもの | 名前で書く（`ApplicationOptions.ambiguousWidth` など） | まとめる語は置かない |
+| `TerminalApp` に準拠する型のインスタンスプロパティで、イベントループが画面の更新のたびにプロパティの値を取得するもの | 名前で書く（`TerminalApp.cursorPosition` など） | |
+| `ApplicationOptions` のプロパティのうち、すべての `View` がプロパティの値を取得するもの | 名前で書く（`ApplicationOptions.ambiguousWidth` など） | まとめる語は置かない |
 
 ## SwiftUI と同じ名前で、振る舞いが違うもの
 
@@ -137,7 +140,7 @@
 | `View.frame(width:height:horizontalAlignment:verticalAlignment:)` | `horizontalAlignment:`・`verticalAlignment:` を省くと `.leading`・`.top`。揃えで動くのは `FrameView` の矩形で、`FrameView.content` はその矩形いっぱいに書き込まれる |
 | `Text` | `wrap:` を省くと `.truncate` で、折り返さずに末尾を省略する |
 | `Binding` | プロパティラッパーではない。`$` と `projectedValue` は無い（`$` で `Binding` を返すのは `State.projectedValue`） |
-| `FocusState` | 値の型は Optional か `Bool` に限る。代入した先がたどった `View` の一覧に無ければ、次の `Application.draw()` の 1 回で 1 回だけ試みる |
+| `FocusState` | 値の型は Optional か `Bool` に限る。代入した先がたどった `View` の一覧に無ければ、次の画面の更新の 1 回で 1 回だけ試みる |
 | `View.onKeyPress(_:action:)` | 宣言はこの 1 つだけ。修飾キーの付いた押下では `action:` のクロージャを呼び出さない（文字のキーは Shift だけなら呼び出す） |
 | `View.onChange(of:_:)` | `initial:` 引数は無い。比べるのは描画より前にたどったときの値 |
 | `View.sheet(isPresented:content:)` | `content:` を画面の中央に重ねる。表示している間も、どの `View` も処理しなかった `.key`・`.paste` は `TerminalApp.handle(_:)` へ渡る |
@@ -147,5 +150,5 @@
 | `HierarchicalShapeStyle` | `.primary` と `.secondary` だけ。セカンダリレベルを `View.foregroundStyle(_:_:)` で決めていなければ、プライマリレベルに `TextAttributes.dim`（SGR 2）を足したものになる |
 | `View.tint(_:)` | 引数は `Color?`。決めていなければ、アクセントカラーではなくプライマリレベルの文字色を使う。使うのは `ProgressBar` の進んだ部分と `ListView` の選択行で、選択行はティントカラーを文字色にして反転（SGR 7）した `Style` で描く |
 | `Environment` | 外側の `View` から値を変える `View.environment(_:_:)` は無い。読めるのは `EnvironmentValues` のプロパティだけ |
-| `EnvironmentValues` | プロパティは `EnvironmentValues.copyToClipboard`・`EnvironmentValues.suspend` だけで、TUIKit を使う開発者は足せない。どちらも代入できない |
+| `EnvironmentValues` | プロパティは `EnvironmentValues.copyToClipboard`・`EnvironmentValues.suspend`・`EnvironmentValues.setWindowTitle`・`EnvironmentValues.setCursorShape` だけで、TUIKit を使う開発者は足せない。どれも代入できない |
 | `View.background(_:)` | `BackgroundView.content` とその内側の `View` が書き込む `Cell` の背景色も、引数の色になる。`ZStack`・`View.overlay(_:horizontal:vertical:)` で上に重ねた `View` には伝わらず、下の背景色は透けない |

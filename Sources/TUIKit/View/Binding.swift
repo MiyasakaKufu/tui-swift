@@ -5,7 +5,7 @@
 ///
 /// - Note: ``TextField``・``ListView`` に ``Binding`` で渡したプロパティを書き換えるのは、`TextFieldState.handle(_: InputEvent)`・``ListState/handle(_:)``・``ListState/select(_:)`` など、``TextFieldState``・``ListState`` のメソッドだけ。
 ///   ``TextField``・``ListView`` の ``View/sizeThatFits(_:context:)`` と ``View/render(into:rect:context:)`` では値を取得するだけ。
-/// - Warning: TUIKit を使う開発者が書く ``View`` の ``View/body``・``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)`` の中で ``Binding/wrappedValue`` へ代入すると、`Application.draw()` の 1 回のうちに同じ ``View`` を何度も辿るため、``View/sizeThatFits(_:context:)`` で取得した値と ``View/render(into:rect:context:)`` で取得した値が食い違う。
+/// - Warning: TUIKit を使う開発者が書く ``View`` の ``View/body``・``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)`` の中で ``Binding/wrappedValue`` へ代入すると、画面の更新の 1 回のうちに同じ ``View`` を何度も辿るため、``View/sizeThatFits(_:context:)`` で取得した値と ``View/render(into:rect:context:)`` で取得した値が食い違う。
 @MainActor
 public struct Binding<Value> {
     private let getValue: @MainActor () -> Value

@@ -1,4 +1,4 @@
-/// ``Application`` が最初にメソッドを呼び出す ``View`` から、``RenderContext`` のメソッドか ``ViewVisitor`` に `child` 引数として渡された ``ViewList/Element`` の ``View`` を順にたどったときの、`ViewPath.Component` の並び。
+/// ``TerminalApp/body`` の値の ``View`` から、``RenderContext`` のメソッドか ``ViewVisitor`` に `child` 引数として渡された ``ViewList/Element`` の ``View`` を順にたどったときの、`ViewPath.Component` の並び。
 ///
 /// - Invariant: ``RenderContext`` のメソッドに `child` 引数として渡した ``ViewList/Element`` の ``View`` の `ViewPath` は、その ``RenderContext`` の `ViewPath` と、`slot` 引数と、書いた位置（``View/id(_:)`` で作った ``View`` なら ``View/id(_:)`` の引数）だけで決まる。
 ///   同じ ``View`` を何度測っても、測っただけで描かなくても、描く途中で測り直しても、同じ ``View`` には同じ `ViewPath` が振られる。

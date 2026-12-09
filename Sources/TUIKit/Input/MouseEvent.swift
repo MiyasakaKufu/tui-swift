@@ -76,7 +76,7 @@ public struct MouseEvent: Hashable, Sendable {
     }
 }
 
-/// ``InputReader`` が端末デバイスから受け取ったバイト列を ``InputParser`` が解釈したもの（`.key` など）か、``Application`` が端末デバイスのウィンドウサイズの変化から作るもの（`.resize`）を表す型。
+/// ``InputReader`` が端末デバイスから受け取ったバイト列を ``InputParser`` が解釈したもの（`.key` など）か、イベントループが端末デバイスのウィンドウサイズの変化から作るもの（`.resize`）を表す型。
 public enum InputEvent: Hashable, Sendable {
     /// キーが押された。
     case key(KeyEvent)

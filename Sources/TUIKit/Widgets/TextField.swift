@@ -40,7 +40,7 @@ public final class TextFieldState {
 
     /// 直前の描画でカーソルを置いた画面上の位置。まだ描画していなければ `nil`。
     ///
-    /// - Note: ``TextField`` がフォーカスを持つ間、``Application`` は端末エミュレータのカーソルをこの位置へ置く。IME の変換中の文字と変換候補の一覧は、端末エミュレータがこのカーソルの位置に表示する。
+    /// - Note: ``TextField`` がフォーカスを持ち、``TerminalApp/cursorPosition`` が `nil` の間、イベントループは端末エミュレータのカーソルをこの位置へ置く。IME の変換中の文字と変換候補の一覧は、端末エミュレータがこのカーソルの位置に表示する。
     public internal(set) var renderedCursorPoint: Point?
 
     /// 初期の文字列を指定して ``TextFieldState`` を作る。

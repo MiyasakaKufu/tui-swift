@@ -34,7 +34,7 @@ public struct IdentifiedView<Content: View, ID: Hashable>: View, ExplicitlyIdent
 extension View {
     /// ``ViewBuilder`` のクロージャで書いた位置の代わりに、`id` で同一性を決める。
     ///
-    /// ``View/id(_:)`` の引数が同じ ``View`` は、書いた位置が変わっても、`Application.draw()` をまたいで同じ ``View`` として扱われる。比べるのは、同じ ``View`` が受け取った ``RenderContext`` のメソッドに、同じ `slot` 引数とともに `child` 引数として渡す ``ViewList/Element`` の ``View`` どうしに限る。
+    /// ``View/id(_:)`` の引数が同じ ``View`` は、書いた位置が変わっても、画面の更新をまたいで同じ ``View`` として扱われる。比べるのは、同じ ``View`` が受け取った ``RenderContext`` のメソッドに、同じ `slot` 引数とともに `child` 引数として渡す ``ViewList/Element`` の ``View`` どうしに限る。
     /// ``View/id(_:)`` の引数が変わると、別の ``View`` として扱われる。
     ///
     /// - Parameters:
