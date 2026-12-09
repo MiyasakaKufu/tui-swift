@@ -83,6 +83,8 @@ public enum InputEvent: Hashable, Sendable {
     /// マウスが操作された。
     case mouse(MouseEvent)
     /// 端末デバイスのウィンドウサイズが変わった。
+    ///
+    /// - Note: イベントループを回し始めたときと、一時停止から再開したときにも、そのときのウィンドウサイズで届く。
     case resize(Size)
     /// ブラケットペーストで貼り付けられた文字列。
     case paste(String)

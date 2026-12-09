@@ -26,7 +26,7 @@
 |---|---|---|
 | TUIKit を使う開発者が書き、`@main` を付けるか、別の型のメソッドから起動する型 | `TerminalApp` に準拠する型 | |
 | 端末デバイスを raw モードにし、`InputReader` が端末デバイスから受け取ったバイト列を `InputEvent` にすることと `Buffer` を端末デバイスへ書き出すことを繰り返し、終了時に端末デバイスの termios と、端末エミュレータへ送ったモードを元に戻す型 | `Application` | internal。作るのは `TerminalApp.run()` だけ。public な宣言の DocC・README では、この型を主語にせず、イベントループで書く |
-| `TerminalApp.run()` が端末デバイスを raw モードにしてから元に戻すまでの間、`InputEvent` を `View` と `TerminalApp.handle(_:)` へ渡すことと画面の更新を繰り返すループ | イベントループ | internal の `Application.run()` が回す。`TerminalApp.isFinished` が `true` になったとき、`ApplicationOptions.quitsOnControlC` が有効で Ctrl+C が届いたとき、終了シグナルを受け取ったときに抜ける |
+| `TerminalApp.run()` が端末デバイスを raw モードにしてから元に戻すまでの間、`InputEvent` を `View` と `TerminalApp.handle(_:)` へ渡すことと画面の更新を繰り返すループ | イベントループ | internal の `Application.run()` が回す |
 | 端末デバイスへの書き出しと termios の書き換え、端末エミュレータへ送るモードの切り替えを行う型 | `Terminal` | |
 | `Terminal.inputDescriptor`・`Terminal.outputDescriptor` がつながり、`isatty` が真になる文字デバイス（POSIX の terminal device） | 端末デバイス | |
 | DEC VT102 などの機器を模倣し、端末デバイスへ書き出されたバイト列を解釈して表示するプログラム（xterm など）。端末デバイスが POSIX の pseudo-terminal の subsidiary device のときは、対になる manager device を操作する | 端末エミュレータ | |

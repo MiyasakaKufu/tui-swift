@@ -25,7 +25,7 @@ public enum EventResult: Hashable, Sendable {
 ///         }
 ///     }
 ///
-/// 状態は、``View`` と同じく ``State``・``FocusState`` を付けたプロパティに置く。記憶域は ``TerminalApp`` に準拠する型のインスタンスの外にあり、イベントループを抜けるまで捨てない。どこで代入しても、その値を読んでいる ``View`` が再描画される。
+/// 状態は、``View`` と同じく ``State``・``FocusState`` を付けたプロパティに置く。記憶域は ``TerminalApp`` に準拠する型のインスタンスの外にあり、捨てない。どこで代入しても、その値を読んでいる ``View`` が再描画される。
 ///
 /// `@main` を別の型に付けている場合（CLI のコマンドを定義するライブラリを使う場合など）は、その型のメソッドから ``TerminalApp/run()-swift.method`` か ``TerminalApp/run()-swift.type.method`` を呼び出して起動する。
 ///
