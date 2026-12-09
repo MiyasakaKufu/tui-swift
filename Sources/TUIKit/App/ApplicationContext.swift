@@ -12,7 +12,7 @@ final class ApplicationContext {
     /// `MouseEvent` が届くたびにマウスポインタが上にある ``View`` を決める `HoverController`。
     let hover = HoverController()
 
-    /// ``CopyToClipboardAction``・``SuspendAction`` を呼び出したときに実行する処理を持つ `ApplicationActions`。
+    /// ``EnvironmentValues`` の操作を呼び出したときに実行する処理を持つ `ApplicationActions`。
     let actions = ApplicationActions()
 
     /// `ApplicationContext` を作る。
