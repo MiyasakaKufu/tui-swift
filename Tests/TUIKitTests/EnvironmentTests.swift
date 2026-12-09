@@ -12,7 +12,7 @@ final class EnvironmentTests: XCTestCase {
 
     // MARK: - 描画の外での呼び出し
 
-    /// `View.onKeyPress(_:action:)` のクロージャから `CopyToClipboardAction` を呼び出すと、`Application.copyToClipboard(_:limit:)` へ文字列と上限が渡り、その戻り値が返る。
+    /// `View.onKeyPress(_:action:)` のクロージャから `CopyToClipboardAction` を呼び出すと、`ApplicationActions.copyToClipboard` へ文字列と上限が渡り、その戻り値が返る。
     func testKeyPressActionCopiesToClipboard() async {
         let recorder = ActionRecorder()
         let harness = FocusHarness(size: Size(width: 20, height: 3)) { ActionListView(recorder: recorder) }
@@ -27,7 +27,7 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertEqual(recorder.copyResults, [true])
     }
 
-    /// `View.onKeyPress(_:action:)` のクロージャから `SuspendAction` を呼び出すと、`Application.suspend()` が呼び出される。
+    /// `View.onKeyPress(_:action:)` のクロージャから `SuspendAction` を呼び出すと、`ApplicationActions.suspend` が呼び出される。
     func testKeyPressActionSuspends() async {
         let recorder = ActionRecorder()
         let harness = FocusHarness(size: Size(width: 20, height: 3)) { ActionListView(recorder: recorder) }

@@ -75,7 +75,7 @@ final class Application<Root: TerminalApp> {
         // `.motion` 以外でも有効にしたくなるが、`.buttons` ではボタンを離した後の移動が届かないので、押した位置の `View` に `true` を渡したまま、次にボタンを押すかホイールを回すまで `false` を渡せない。
         context.hover.isEnabled = options.mouseTracking == .motion
         context.actions.copyToClipboard = { [weak self] text, limit in
-            self?.copyToClipboard(text, limit: limit) ?? false
+            self?.terminal.copyToClipboard(text, limit: limit) ?? false
         }
         // ここで `Application.suspend()` を呼び出したくなるが、`TerminalApp.handle(_:)` の途中で再開に失敗すると、`Application.run()` を終えると決めた後も、同じ時点に届いていた残りの `InputEvent` を渡し続ける。`Application.run()` が戻った後に呼び出されると、再開した後に端末デバイスを raw モードへ戻したまま、誰も元に戻さない。
         context.actions.suspend = { [weak self] in
@@ -114,19 +114,6 @@ final class Application<Root: TerminalApp> {
         _ = SignalWatcher.consumeSuspend()
         _ = SignalWatcher.consumeContinue()
         resumeTerminal()
-    }
-
-    /// 文字列をクリップボードへ渡す。
-    ///
-    /// - Parameters:
-    ///   - text: クリップボードへ渡す文字列。空文字列を渡すとクリップボードを空にする。
-    ///   - limit: Base64 に変換した後の長さの上限（バイト）。
-    /// - Returns: 端末エミュレータへ送ったなら `true`。上限を超えて送らなかったなら `false`。
-    /// - Note: 端末エミュレータが OSC 52 を拒否していれば、送ってもクリップボードは変わらない。
-    ///   応答がないため、戻り値では区別できない。
-    @discardableResult
-    func copyToClipboard(_ text: String, limit: Int = ANSI.clipboardLimit) -> Bool {
-        terminal.copyToClipboard(text, limit: limit)
     }
 
     /// 端末デバイスを raw モードにし、端末エミュレータへ送るモードを切り替えて、終了するまでイベントループを回す。

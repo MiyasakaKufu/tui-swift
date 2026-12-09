@@ -122,7 +122,7 @@
 
 | 指すもの | 書き方 | 補足 |
 |---|---|---|
-| `Application` のメソッドのうち、文字列をクリップボードへ渡すものと、端末デバイスの termios と端末エミュレータへ送ったモードを元に戻してプロセスを止めるもの | `Application.copyToClipboard(_:limit:)`・`Application.suspend()` | internal。2 つをまとめる語は置かない。TUIKit アプリからは `CopyToClipboardAction`・`SuspendAction` を通じて呼び出す |
+| `Application` のメソッドのうち、端末デバイスの termios と端末エミュレータへ送ったモードを元に戻してプロセスを止め、再開したら設定し直すもの | `Application.suspend()` | internal。イベントループの中から呼び出す。TUIKit アプリは `SuspendAction` で一時停止を求める |
 | `TerminalApp` に準拠する型のインスタンスプロパティで、イベントループが画面の更新のたびにプロパティの値を取得するもの | 名前で書く（`TerminalApp.cursorPosition` など） | |
 | `ApplicationOptions` のプロパティのうち、すべての `View` がプロパティの値を取得するもの | 名前で書く（`ApplicationOptions.ambiguousWidth` など） | まとめる語は置かない |
 
