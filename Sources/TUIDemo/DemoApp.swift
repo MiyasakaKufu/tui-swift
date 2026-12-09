@@ -156,6 +156,8 @@ private struct DemoScreen: View {
     @FocusState private var focusedField: Field?
     @Environment(\.copyToClipboard) private var copyToClipboard
     @Environment(\.suspend) private var suspend
+    @Environment(\.setWindowTitle) private var setWindowTitle
+    @Environment(\.setCursorShape) private var setCursorShape
 
     var body: some View {
         VStack(spacing: 0) {
@@ -189,12 +191,23 @@ private struct DemoScreen: View {
         .sheet(isPresented: $isShowingDialog) {
             Dialog(isShowing: $isShowingDialog)
         }
+        .onChange(of: selectedItem) { _, item in
+            setWindowTitle(item.map { "TUIKit デモ - \($0)" } ?? "TUIKit デモ")
+        }
+        .onChange(of: focusedField) { _, field in
+            setCursorShape(field == .note ? .blinkingUnderline : .blinkingBar)
+        }
+    }
+
+    /// 選択中の項目名。`selection` が `items` の範囲外なら `nil`。
+    private var selectedItem: String? {
+        items.indices.contains(selection) ? items[selection] : nil
     }
 
     /// 選択中の項目と入力の状態を並べる欄。
     private var detail: some View {
         VStack(spacing: 1) {
-            Text("選択中: \(items.indices.contains(selection) ? items[selection] : "-")", wrap: .word).bold()
+            Text("選択中: \(selectedItem ?? "-")（ウィンドウタイトルにも出す）", wrap: .word).bold()
             Text("ウィンドウサイズ: \(terminalSize.width) x \(terminalSize.height)").foregroundStyle(.secondary)
             Text("クリップボード: \(clipboardMessage)", wrap: .word)
             Text("TerminalApp.handle(_:) に届いた入力: \(lastEventDescription)", wrap: .word)
@@ -217,7 +230,7 @@ private struct DemoScreen: View {
             }
 
             VStack(spacing: 0) {
-                Text("メモ（Enter で一覧へ戻る）").foregroundStyle(.secondary)
+                Text("メモ（Enter で一覧へ戻る。入力中はカーソルが下線になる）").foregroundStyle(.secondary)
                 TextField(text: $note, state: noteState, placeholder: "ここに入力…")
                     .padding(horizontal: 1)
                     .border(.single, color: borderColor(for: .note))
