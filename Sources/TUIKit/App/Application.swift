@@ -8,7 +8,7 @@ import Glibc
 
 /// 端末デバイスを raw モードにし、``InputReader`` が端末デバイスから受け取ったバイト列を ``InputEvent`` にすることと ``Buffer`` を端末デバイスへ書き出すことを繰り返す型。
 @MainActor
-public final class Application<Root: TerminalApp> {
+final class Application<Root: TerminalApp> {
 
     private let root: Root
     private let options: ApplicationOptions
@@ -52,7 +52,7 @@ public final class Application<Root: TerminalApp> {
     /// - Precondition: `Root` はクラスではない。
     /// - Precondition: `options` の ``ApplicationOptions/maximumFrameRate`` は 0 より大きい。
     /// - Postcondition: `root` の ``State``・``FocusState`` を付けたプロパティは、この ``Application`` が持つ記憶域に結び付いている。``Environment`` を付けたプロパティは、この ``Application`` に結び付いている。
-    public init(
+    init(
         root: Root,
         options: ApplicationOptions = .default,
         terminal: Terminal = Terminal()
@@ -75,7 +75,7 @@ public final class Application<Root: TerminalApp> {
         // `.motion` 以外でも有効にしたくなるが、`.buttons` ではボタンを離した後の移動が届かないので、押した位置の `View` に `true` を渡したまま、次にボタンを押すかホイールを回すまで `false` を渡せない。
         context.hover.isEnabled = options.mouseTracking == .motion
         context.actions.copyToClipboard = { [weak self] text, limit in
-            self?.copyToClipboard(text, limit: limit) ?? false
+            self?.terminal.copyToClipboard(text, limit: limit) ?? false
         }
         // ここで `Application.suspend()` を呼び出したくなるが、`TerminalApp.handle(_:)` の途中で再開に失敗すると、`Application.run()` を終えると決めた後も、同じ時点に届いていた残りの `InputEvent` を渡し続ける。`Application.run()` が戻った後に呼び出されると、再開した後に端末デバイスを raw モードへ戻したまま、誰も元に戻さない。
         context.actions.suspend = { [weak self] in
@@ -83,33 +83,19 @@ public final class Application<Root: TerminalApp> {
             isSuspendRequested = true
             eventQueue.post(.wake)
         }
+        context.actions.setWindowTitle = { [weak self] title in
+            self?.terminal.setWindowTitle(title)
+        }
+        context.actions.setCursorShape = { [weak self] shape in
+            self?.terminal.setCursorShape(shape)
+        }
     }
 
     /// ループを終了させる。イベントハンドラの中からも呼び出せる。
-    public func stop() {
+    func stop() {
         isRunning = false
         // ループを起こさずに済ませてはいけない。`Task` から呼び出されたとき、ループは次の `LoopEvent` を待ったまま `isRunning` を読み直さず、キーが届くまで終わらない。
         eventQueue.post(.wake)
-    }
-
-    /// ウィンドウタイトルとアイコン名を設定する。
-    ///
-    /// - Parameters:
-    ///   - title: 設定するタイトル。
-    /// - Note: 起動時のタイトルは `ApplicationOptions.windowTitle` で指定する。
-    ///   終了時と一時停止時には、いずれも設定する前のタイトルへ戻る。
-    public func setWindowTitle(_ title: String) {
-        terminal.setWindowTitle(title)
-    }
-
-    /// カーソルの形と点滅の有無を切り替える。
-    ///
-    /// - Parameters:
-    ///   - shape: 設定する形。
-    /// - Note: 起動時の形は `ApplicationOptions.cursorShape` で指定する。
-    ///   終了時と一時停止時には、いずれも端末エミュレータの設定どおりの形へ戻る。
-    public func setCursorShape(_ shape: CursorShape) {
-        terminal.setCursorShape(shape)
     }
 
     /// 端末デバイスの termios と、端末エミュレータへ送ったモードを元に戻してプロセスを止め、再開したら設定し直す。
@@ -130,19 +116,6 @@ public final class Application<Root: TerminalApp> {
         resumeTerminal()
     }
 
-    /// 文字列をクリップボードへ渡す。
-    ///
-    /// - Parameters:
-    ///   - text: クリップボードへ渡す文字列。空文字列を渡すとクリップボードを空にする。
-    ///   - limit: Base64 に変換した後の長さの上限（バイト）。
-    /// - Returns: 端末エミュレータへ送ったなら `true`。上限を超えて送らなかったなら `false`。
-    /// - Note: 端末エミュレータが OSC 52 を拒否していれば、送ってもクリップボードは変わらない。
-    ///   応答がないため、戻り値では区別できない。
-    @discardableResult
-    func copyToClipboard(_ text: String, limit: Int = ANSI.clipboardLimit) -> Bool {
-        terminal.copyToClipboard(text, limit: limit)
-    }
-
     /// 端末デバイスを raw モードにし、端末エミュレータへ送るモードを切り替えて、終了するまでイベントループを回す。
     ///
     /// - Throws: 入出力が端末デバイスでなければ ``TerminalError/notATerminal``、raw モードへ切り替えられなければ `TerminalError.termiosFailed(errno:)`。
@@ -152,7 +125,7 @@ public final class Application<Root: TerminalApp> {
     /// - Precondition: 1 つの ``Application`` で呼び出せるのは 1 回だけ。
     /// - Note: `ApplicationOptions.usesKeyboardProtocol` が有効なら、
     ///   イベントループを回す前に kitty keyboard protocol の対応状況を問い合わせる。
-    public func run() async throws {
+    func run() async throws {
         precondition(!hasRun, "run() は 1 つの Application で 1 回だけ呼び出せる")
         hasRun = true
         guard terminal.isTerminal else { throw TerminalError.notATerminal }

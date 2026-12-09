@@ -202,7 +202,7 @@ extension View {
     ///
     /// - Parameters:
     ///   - key: 受け取る ``Key``。
-    ///   - action: `key` が押されたときに呼び出すクロージャ。処理したら `.handled`、しなければ `.ignored` を返す。``Application`` を終了するには、``TerminalApp/isFinished`` を `true` にする。
+    ///   - action: `key` が押されたときに呼び出すクロージャ。処理したら `.handled`、しなければ `.ignored` を返す。イベントループを抜けるには、``TerminalApp/isFinished`` を `true` にする。
     /// - Returns: `action` を登録した ``KeyPressView``。
     /// - Note: 修飾キーの付いた押下では `action` を呼び出さない。文字のキーだけは、Shift だけが付いた押下でも呼び出す。
     /// - Note: `action` の中では、``State``・``FocusState`` を付けたプロパティへ代入してよい。
@@ -261,19 +261,19 @@ extension View {
     ///   - action: `Task` の中で呼び出すクロージャ。
     /// - Returns: `action` を結び付けた ``TaskView``。
     /// - Note: `action` の中で ``State`` を付けたプロパティへ代入すると、その値を読んでいる ``View`` が再描画される。
-    /// - Note: 描かれなくなるとは、``State`` の記憶域が捨てられるのと同じ規則で、この ``View`` の記憶域が捨てられること。``Application/run()`` が戻るときにも打ち切る。
+    /// - Note: 描かれなくなるとは、``State`` の記憶域が捨てられるのと同じ規則で、この ``View`` の記憶域が捨てられること。イベントループを抜けたときにも打ち切る。
     /// - Note: 打ち切った後、`action` が終わるのを待たない。`action` は `Task.isCancelled` などで打ち切りに応じる。
     public func task(_ action: @escaping @MainActor @Sendable () async -> Void) -> TaskView<Self> {
         TaskView(content: self, action: action)
     }
 
-    /// `value` が前の `Application.draw()` の 1 回から変わったら、その `Application.draw()` の 1 回が終わった後に `action` を呼び出す。
+    /// `value` が前の画面の更新の 1 回から変わったら、その画面の更新の 1 回が終わった後に `action` を呼び出す。
     ///
     /// - Parameters:
     ///   - value: 見張る値。
     ///   - action: `value` が変わったときに呼び出すクロージャ。
     /// - Returns: `value` を見張る ``ChangeObservingView``。
-    /// - Note: 比べるのは、描画より前にたどったときの値どうし。`action` の中で、その `Application.draw()` の 1 回で読んだ状態へ代入すると、もう 1 回再描画する。
+    /// - Note: 比べるのは、描画より前にたどったときの値どうし。`action` の中で、その画面の更新の 1 回で読んだ状態へ代入すると、もう 1 回再描画する。
     /// - Note: `action` の中では、``State``・``FocusState`` を付けたプロパティへ代入してよい。
     /// - Warning: 2 つ以上の `action` が、互いの `value` を変え続けるように代入すると、再描画が止まらない。``InputEvent`` は再描画の合間に処理するので止まりはしないが、CPU を使い続ける。
     public func onChange<Value: Equatable>(
@@ -283,13 +283,13 @@ extension View {
         ChangeObservingView(content: self, value: value) { _, _ in action() }
     }
 
-    /// `value` が前の `Application.draw()` の 1 回から変わったら、その `Application.draw()` の 1 回が終わった後に、変化の前の値と後の値を渡して `action` を呼び出す。
+    /// `value` が前の画面の更新の 1 回から変わったら、その画面の更新の 1 回が終わった後に、変化の前の値と後の値を渡して `action` を呼び出す。
     ///
     /// - Parameters:
     ///   - value: 見張る値。
     ///   - action: `value` が変わったときに、変化の前の値と後の値を受け取るクロージャ。
     /// - Returns: `value` を見張る ``ChangeObservingView``。
-    /// - Note: 比べるのは、描画より前にたどったときの値どうし。`action` の中で、その `Application.draw()` の 1 回で読んだ状態へ代入すると、もう 1 回再描画する。
+    /// - Note: 比べるのは、描画より前にたどったときの値どうし。`action` の中で、その画面の更新の 1 回で読んだ状態へ代入すると、もう 1 回再描画する。
     /// - Note: `action` の中では、``State``・``FocusState`` を付けたプロパティへ代入してよい。
     /// - Warning: 2 つ以上の `action` が、互いの `value` を変え続けるように代入すると、再描画が止まらない。``InputEvent`` は再描画の合間に処理するので止まりはしないが、CPU を使い続ける。
     public func onChange<Value: Equatable>(

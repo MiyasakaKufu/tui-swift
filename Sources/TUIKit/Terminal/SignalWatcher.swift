@@ -36,7 +36,7 @@ public enum SignalWatcher {
 
     /// SIGWINCH、終了シグナル、SIGTSTP / SIGCONT のハンドラを登録する。
     ///
-    /// 終了シグナルは SIGTERM / SIGHUP / SIGINT / SIGQUIT。既定の動作のまま受けると、``Application`` が ``Terminal/restore()`` を呼び出さず、端末デバイスが raw モードのまま残る。
+    /// 終了シグナルは SIGTERM / SIGHUP / SIGINT / SIGQUIT。既定の動作のまま受けると、``Terminal/restore()`` を呼び出す前にプロセスが終わり、端末デバイスが raw モードのまま残る。
     ///
     /// - Postcondition: `wakeupDescriptor` が使えるようになる。SIGPIPE は無視される。
     public static func install() {

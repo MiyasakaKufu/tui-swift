@@ -65,7 +65,7 @@ public protocol View {
 
     /// この ``View`` を組み立てる ``View``。
     ///
-    /// - Note: `Application.draw()` の 1 回のうちに、レイアウトの計算と描画より前に 1 回値を取得され、その後も ``View/sizeThatFits(_:context:)`` と ``View/render(into:rect:context:)`` で何度も値を取得される。取得するたびに違う ``View`` を返すと、``View/sizeThatFits(_:context:)`` で測った ``View`` と ``View/render(into:rect:context:)`` で描いた ``View`` が食い違う。
+    /// - Note: 画面の更新の 1 回のうちに、レイアウトの計算と描画より前に 1 回値を取得され、その後も ``View/sizeThatFits(_:context:)`` と ``View/render(into:rect:context:)`` で何度も値を取得される。取得するたびに違う ``View`` を返すと、``View/sizeThatFits(_:context:)`` で測った ``View`` と ``View/render(into:rect:context:)`` で描いた ``View`` が食い違う。
     var body: Body { get }
 
     /// `proposal` の範囲で、この ``View`` の ``Size`` を返す。
@@ -135,7 +135,7 @@ extension View {
 public protocol PrimitiveView: View where Body == Never {
     /// ``RenderContext`` のメソッドに `child` 引数として渡しうる ``ViewList/Element`` を、それぞれ `visitor` の ``ViewVisitor/visit(_:slot:)`` に渡す。
     ///
-    /// `Application.draw()` のたびに、``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)`` より前に呼び出される。`rect` 引数によっては渡さない ``View`` も含めて、渡しうる ``View`` をすべて渡す。
+    /// 画面の更新のたびに、``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)`` より前に呼び出される。`rect` 引数によっては渡さない ``View`` も含めて、渡しうる ``View`` をすべて渡す。
     /// ``View`` を 1 つも渡さない型では、何もしない。
     ///
     /// ```swift

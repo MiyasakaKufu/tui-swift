@@ -207,7 +207,7 @@ final class ViewGraph {
     /// 描画より前に、`view` から ``View`` を `ViewGraph.visit(_:node:)` で辿り終え、辿った順に並べた `VisitedView` を `beforeRender` に渡す。
     ///
     /// - Parameters:
-    ///   - view: ``Application`` が最初にメソッドを呼び出す ``View``。
+    ///   - view: ``TerminalApp/body`` の値の ``View``。
     ///   - buffer: 描画先の ``Buffer``。画面全体として扱う。
     ///   - ambiguousWidth: ``Cell`` の数を数えるときに使う ``DisplayWidth/AmbiguousWidth``。
     ///   - beforeRender: 描画より前に、`view` から辿った順に並べた `VisitedView` を受け取るクロージャ。
