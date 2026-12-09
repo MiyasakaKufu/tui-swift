@@ -140,7 +140,7 @@ public struct SuspendAction: Sendable {
 ///
 /// ``EnvironmentValues/setWindowTitle`` を ``Environment`` で読み、関数のように呼び出す。
 public struct SetWindowTitleAction: Sendable {
-    /// 呼び出したときに実行する処理を持つ `ApplicationActions`。`Application` に結び付いていなければ `nil`。
+    /// 呼び出したときに実行する処理を持つ `ApplicationActions`。``Application`` に結び付いていなければ `nil`。
     let actions: ApplicationActions?
 
     /// ウィンドウタイトルとアイコン名を設定する。
@@ -150,8 +150,8 @@ public struct SetWindowTitleAction: Sendable {
     /// - Parameters:
     ///   - title: 設定するタイトル。
     /// - Precondition: ``View/body``・``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)``・``TerminalApp/body`` の中で呼び出さない。呼び出すとプロセスが止まる。
-    /// - Note: 終了したときと一時停止したときは、設定する前のタイトルへ戻る。一時停止から再開したときは、最後に設定したタイトルを設定し直す。
-    ///   タイトルのスタックに対応しない端末エミュレータでは、設定はできても戻らない。
+    /// - Postcondition: 終了したときと一時停止したときは、設定する前のタイトルへ戻る。一時停止から再開したときは、最後に設定したタイトルを設定し直す。
+    /// - Note: タイトルのスタックに対応しない端末エミュレータでは、設定はできても戻らない。
     @MainActor
     public func callAsFunction(_ title: String) {
         guard let actions, actions.allowsCall(named: "setWindowTitle") else { return }
@@ -163,7 +163,7 @@ public struct SetWindowTitleAction: Sendable {
 ///
 /// ``EnvironmentValues/setCursorShape`` を ``Environment`` で読み、関数のように呼び出す。
 public struct SetCursorShapeAction: Sendable {
-    /// 呼び出したときに実行する処理を持つ `ApplicationActions`。`Application` に結び付いていなければ `nil`。
+    /// 呼び出したときに実行する処理を持つ `ApplicationActions`。``Application`` に結び付いていなければ `nil`。
     let actions: ApplicationActions?
 
     /// カーソルの形と点滅の有無を切り替える。
@@ -173,7 +173,7 @@ public struct SetCursorShapeAction: Sendable {
     /// - Parameters:
     ///   - shape: 設定する形。
     /// - Precondition: ``View/body``・``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)``・``TerminalApp/body`` の中で呼び出さない。呼び出すとプロセスが止まる。
-    /// - Note: 終了したときと一時停止したときは、端末エミュレータの設定どおりの形へ戻る。一時停止から再開したときは、最後に設定した形を設定し直す。
+    /// - Postcondition: 終了したときと一時停止したときは、端末エミュレータの設定どおりの形へ戻る。一時停止から再開したときは、最後に設定した形を設定し直す。
     /// - Note: `DECSCUSR` に対応しない端末エミュレータでは何も変わらない。
     @MainActor
     public func callAsFunction(_ shape: CursorShape) {
