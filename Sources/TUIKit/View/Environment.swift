@@ -66,7 +66,7 @@ final class EnvironmentBox {
 ///
 /// - Note: 値は TUIKit が用意するものだけで、TUIKit を使う開発者は値を足せない。
 public struct EnvironmentValues: Sendable {
-    /// ``CopyToClipboardAction``・``SuspendAction`` を呼び出したときに実行する処理を持つ `ApplicationActions`。``Application`` に結び付いていなければ `nil`。
+    /// ``CopyToClipboardAction``・``SuspendAction``・``SetWindowTitleAction``・``SetCursorShapeAction`` を呼び出したときに実行する処理を持つ `ApplicationActions`。``Application`` に結び付いていなければ `nil`。
     let actions: ApplicationActions?
 
     /// 文字列を、端末エミュレータを通してクリップボードへ渡す ``CopyToClipboardAction``。
@@ -77,6 +77,16 @@ public struct EnvironmentValues: Sendable {
     /// TUIKit アプリを一時停止する ``SuspendAction``。
     public var suspend: SuspendAction {
         SuspendAction(actions: actions)
+    }
+
+    /// ウィンドウタイトルとアイコン名を設定する ``SetWindowTitleAction``。
+    public var setWindowTitle: SetWindowTitleAction {
+        SetWindowTitleAction(actions: actions)
+    }
+
+    /// カーソルの形と点滅の有無を切り替える ``SetCursorShapeAction``。
+    public var setCursorShape: SetCursorShapeAction {
+        SetCursorShapeAction(actions: actions)
     }
 }
 
@@ -126,7 +136,52 @@ public struct SuspendAction: Sendable {
     }
 }
 
-/// ``Application`` が持ち、``CopyToClipboardAction``・``SuspendAction`` を呼び出したときに実行する処理を持つクラス。
+/// ウィンドウタイトルとアイコン名を設定する操作。
+///
+/// ``EnvironmentValues/setWindowTitle`` を ``Environment`` で読み、関数のように呼び出す。
+public struct SetWindowTitleAction: Sendable {
+    /// 呼び出したときに実行する処理を持つ `ApplicationActions`。``Application`` に結び付いていなければ `nil`。
+    let actions: ApplicationActions?
+
+    /// ウィンドウタイトルとアイコン名を設定する。
+    ///
+    /// - Parameters:
+    ///   - title: 設定するタイトル。
+    /// - Precondition: ``View/body``・``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)``・``TerminalApp/body`` の中で呼び出さない。呼び出すとプロセスが止まる。
+    /// - Note: 起動時のタイトルは ``ApplicationOptions/windowTitle`` で指定する。
+    ///   終了時と一時停止時には、いずれも TUIKit アプリを起動する前のタイトルへ戻る。再開したら、最後に設定したタイトルへ戻る。
+    /// - Note: タイトルのスタックに対応しない端末エミュレータでは、設定はできても戻らない。
+    /// - Note: ``TerminalApp/main()``・``TerminalApp/run()`` で起動した TUIKit アプリに結び付く前（``View`` を作った直後など）は、何もしない。
+    @MainActor
+    public func callAsFunction(_ title: String) {
+        guard let actions, actions.allowsCall(named: "setWindowTitle") else { return }
+        actions.setWindowTitle(title)
+    }
+}
+
+/// カーソルの形と点滅の有無を切り替える操作。
+///
+/// ``EnvironmentValues/setCursorShape`` を ``Environment`` で読み、関数のように呼び出す。
+public struct SetCursorShapeAction: Sendable {
+    /// 呼び出したときに実行する処理を持つ `ApplicationActions`。``Application`` に結び付いていなければ `nil`。
+    let actions: ApplicationActions?
+
+    /// カーソルの形と点滅の有無を切り替える。
+    ///
+    /// - Parameters:
+    ///   - shape: 設定する形。
+    /// - Precondition: ``View/body``・``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)``・``TerminalApp/body`` の中で呼び出さない。呼び出すとプロセスが止まる。
+    /// - Note: 起動時の形は ``ApplicationOptions/cursorShape`` で指定する。
+    ///   終了時と一時停止時には、いずれも端末エミュレータの設定どおりの形へ戻る。再開したら、最後に設定した形へ戻る。
+    /// - Note: ``TerminalApp/main()``・``TerminalApp/run()`` で起動した TUIKit アプリに結び付く前（``View`` を作った直後など）は、何もしない。
+    @MainActor
+    public func callAsFunction(_ shape: CursorShape) {
+        guard let actions, actions.allowsCall(named: "setCursorShape") else { return }
+        actions.setCursorShape(shape)
+    }
+}
+
+/// ``Application`` が持ち、``CopyToClipboardAction``・``SuspendAction``・``SetWindowTitleAction``・``SetCursorShapeAction`` を呼び出したときに実行する処理を持つクラス。
 @MainActor
 final class ApplicationActions {
     /// ``CopyToClipboardAction`` を呼び出したときに実行するクロージャ。引数は、クリップボードへ渡す文字列と、Base64 に変換した後の長さの上限。
@@ -135,16 +190,22 @@ final class ApplicationActions {
     /// ``SuspendAction`` を呼び出したときに実行するクロージャ。
     var suspend: () -> Void = {}
 
+    /// ``SetWindowTitleAction`` を呼び出したときに実行するクロージャ。引数は、設定するタイトル。
+    var setWindowTitle: (String) -> Void = { _ in }
+
+    /// ``SetCursorShapeAction`` を呼び出したときに実行するクロージャ。引数は、設定する形。
+    var setCursorShape: (CursorShape) -> Void = { _ in }
+
     /// `ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中なら `true`。
     var isDrawing = false
 
-    /// `ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中で ``CopyToClipboardAction``・``SuspendAction`` が呼び出されたときに、理由を受け取ってプロセスを止めるクロージャ。
+    /// `ApplicationContext.draw(_:into:ambiguousWidth:present:)` の中で ``CopyToClipboardAction``・``SuspendAction``・``SetWindowTitleAction``・``SetCursorShapeAction`` が呼び出されたときに、理由を受け取ってプロセスを止めるクロージャ。
     var stopProcessOnCallDuringDrawing: (String) -> Void = { reason in preconditionFailure(reason) }
 
     /// `ApplicationActions` を作る。
     init() {}
 
-    /// ``CopyToClipboardAction``・``SuspendAction`` の処理を実行してよいかを返す。
+    /// ``CopyToClipboardAction``・``SuspendAction``・``SetWindowTitleAction``・``SetCursorShapeAction`` の処理を実行してよいかを返す。
     ///
     /// - Parameters:
     ///   - name: 呼び出された値の、``EnvironmentValues`` でのプロパティの名前。プロセスを止める理由に入れる。

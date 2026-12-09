@@ -38,6 +38,19 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertEqual(recorder.records, ["suspend"])
     }
 
+    /// `View.onKeyPress(_:action:)` のクロージャから `SetWindowTitleAction`・`SetCursorShapeAction` を呼び出すと、`Application.setWindowTitle(_:)`・`Application.setCursorShape(_:)` へ値が渡る。
+    func testKeyPressActionSetsWindowTitleAndCursorShape() async {
+        let recorder = ActionRecorder()
+        let harness = FocusHarness(size: Size(width: 20, height: 3)) { ActionListView(recorder: recorder) }
+        harness.context.actions.setWindowTitle = { recorder.records.append("title:\($0)") }
+        harness.context.actions.setCursorShape = { recorder.records.append("shape:\($0)") }
+
+        harness.press(.character("w"))
+        harness.press(.character("b"))
+
+        XCTAssertEqual(recorder.records, ["title:題名", "shape:bar"])
+    }
+
     /// `View.onChange(of:_:)` のクロージャは描き終えた後に呼び出されるので、その中で `SuspendAction` を呼び出してもプロセスを止めない。
     func testChangeActionCanSuspend() async {
         let recorder = ActionRecorder()
@@ -88,6 +101,38 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertEqual(recorder.records, [])
     }
 
+    /// `View.body` の中で `SetWindowTitleAction` を呼び出すと、プロセスを止め、ウィンドウタイトルを設定しない。
+    func testSetWindowTitleInBodyStopsProcess() async {
+        let recorder = ActionRecorder()
+        let harness = FocusHarness(size: Size(width: 20, height: 3)) { BodyCallingView(recorder: recorder) }
+        harness.context.actions.setWindowTitle = { _ in recorder.records.append("title") }
+        var reasons: [String] = []
+        harness.context.actions.stopProcessOnCallDuringDrawing = { reasons.append($0) }
+
+        recorder.callsInBody = .setWindowTitle
+        harness.draw()
+
+        XCTAssertFalse(reasons.isEmpty, "View.body の中での呼び出しでプロセスを止めていない")
+        XCTAssertTrue(reasons.allSatisfy { $0.contains("EnvironmentValues.setWindowTitle") })
+        XCTAssertEqual(recorder.records, [])
+    }
+
+    /// `View.body` の中で `SetCursorShapeAction` を呼び出すと、プロセスを止め、カーソルの形を変えない。
+    func testSetCursorShapeInBodyStopsProcess() async {
+        let recorder = ActionRecorder()
+        let harness = FocusHarness(size: Size(width: 20, height: 3)) { BodyCallingView(recorder: recorder) }
+        harness.context.actions.setCursorShape = { _ in recorder.records.append("shape") }
+        var reasons: [String] = []
+        harness.context.actions.stopProcessOnCallDuringDrawing = { reasons.append($0) }
+
+        recorder.callsInBody = .setCursorShape
+        harness.draw()
+
+        XCTAssertFalse(reasons.isEmpty, "View.body の中での呼び出しでプロセスを止めていない")
+        XCTAssertTrue(reasons.allSatisfy { $0.contains("EnvironmentValues.setCursorShape") })
+        XCTAssertEqual(recorder.records, [])
+    }
+
     // MARK: - `Application` に結び付いていない値
 
     /// `Application` に結び付く前の `Environment` の値は、呼び出しても何もせず、`CopyToClipboardAction` は `false` を返す。
@@ -96,6 +141,8 @@ final class EnvironmentTests: XCTestCase {
 
         XCTAssertFalse(holder.copyToClipboard("文字列"))
         holder.suspend()
+        holder.setWindowTitle("題名")
+        holder.setCursorShape(.bar)
     }
 
     /// `RenderContext.init(screen:ambiguousWidth:)` で作った `RenderContext` で描いた `View` では、`View.body` の中で呼び出してもプロセスを止めず、`CopyToClipboardAction` は `false` を返す。
@@ -128,6 +175,54 @@ final class EnvironmentTests: XCTestCase {
         let copied = await waitUntil { pty.output.contains("\u{1B}]52;c;aGk=\u{07}") }
         XCTAssertTrue(copied, "TerminalApp.handle(_:) から呼び出した CopyToClipboardAction が OSC 52 を書き出していない")
         XCTAssertEqual(app.recorder.copyResults, [true])
+
+        pty.write(UInt8(ascii: "q"))
+        try await waitForLoop(loop)
+    }
+
+    /// `TerminalApp.handle(_:)` から呼び出した `SetWindowTitleAction`・`SetCursorShapeAction` が、ウィンドウタイトルとカーソルの形を変えるシーケンスを書き出す。
+    func testTerminalAppHandleSetsWindowTitleAndCursorShape() async throws {
+        let pty = try DrainedPseudoTerminal()
+        defer { pty.close() }
+
+        let app = EnvironmentApp()
+        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
+        let loop = Task { try await application.run() }
+
+        let drew = await waitUntil { app.recorder.drawCount > 0 }
+        XCTAssertTrue(drew, "最初の描画が終わらない")
+
+        pty.write(UInt8(ascii: "n"))
+        let titled = await waitUntil { pty.output.contains(ANSI.setWindowTitle("ハンドル")) }
+        XCTAssertTrue(titled, "TerminalApp.handle(_:) から呼び出した SetWindowTitleAction がウィンドウタイトルを設定していない")
+
+        pty.write(UInt8(ascii: "m"))
+        let shaped = await waitUntil { pty.output.contains(ANSI.setCursorShape(.underline)) }
+        XCTAssertTrue(shaped, "TerminalApp.handle(_:) から呼び出した SetCursorShapeAction がカーソルの形を変えていない")
+
+        pty.write(UInt8(ascii: "q"))
+        try await waitForLoop(loop)
+    }
+
+    /// `View.onKeyPress(_:action:)` のクロージャから呼び出した `SetWindowTitleAction`・`SetCursorShapeAction` が、ウィンドウタイトルとカーソルの形を変えるシーケンスを書き出す。
+    func testKeyPressActionSetsWindowTitleAndCursorShapeOnTerminal() async throws {
+        let pty = try DrainedPseudoTerminal()
+        defer { pty.close() }
+
+        let app = EnvironmentApp()
+        let application = Application(root: app, options: testOptions, terminal: pty.terminal())
+        let loop = Task { try await application.run() }
+
+        let drew = await waitUntil { app.recorder.drawCount > 0 }
+        XCTAssertTrue(drew, "最初の描画が終わらない")
+
+        pty.write(UInt8(ascii: "w"))
+        let titled = await waitUntil { pty.output.contains(ANSI.setWindowTitle("題名")) }
+        XCTAssertTrue(titled, "View.onKeyPress(_:action:) のクロージャから呼び出した SetWindowTitleAction がウィンドウタイトルを設定していない")
+
+        pty.write(UInt8(ascii: "b"))
+        let shaped = await waitUntil { pty.output.contains(ANSI.setCursorShape(.bar)) }
+        XCTAssertTrue(shaped, "View.onKeyPress(_:action:) のクロージャから呼び出した SetCursorShapeAction がカーソルの形を変えていない")
 
         pty.write(UInt8(ascii: "q"))
         try await waitForLoop(loop)
@@ -352,6 +447,8 @@ private enum BodyCall {
     case none
     case copy
     case suspend
+    case setWindowTitle
+    case setCursorShape
 }
 
 // `State` を付けたプロパティに置きたくなるが、`View.body` の中で書き込むことになり、`State` が禁じる描画の中での代入になる。
@@ -370,7 +467,7 @@ private final class ActionRecorder {
     var callsInBody = BodyCall.none
 }
 
-/// フォーカスを受け取る `ListView` に、`c` でコピーし、`z` で一時停止し、`t` で `View.onChange(of:_:)` が見る値を変える `View.onKeyPress(_:action:)` を付けた `View`。
+/// フォーカスを受け取る `ListView` に、`c` でコピーし、`z` で一時停止し、`w` でウィンドウタイトルを設定し、`b` でカーソルの形を変え、`t` で `View.onChange(of:_:)` が見る値を変える `View.onKeyPress(_:action:)` を付けた `View`。
 private struct ActionListView: View {
     /// 起きたことを書き込む先。
     let recorder: ActionRecorder
@@ -379,6 +476,8 @@ private struct ActionListView: View {
     @State private var toggled = false
     @Environment(\.copyToClipboard) private var copyToClipboard
     @Environment(\.suspend) private var suspend
+    @Environment(\.setWindowTitle) private var setWindowTitle
+    @Environment(\.setCursorShape) private var setCursorShape
 
     var body: some View {
         let recorder = self.recorder
@@ -392,6 +491,14 @@ private struct ActionListView: View {
                 suspend()
                 return .handled
             }
+            .onKeyPress(.character("w")) {
+                setWindowTitle("題名")
+                return .handled
+            }
+            .onKeyPress(.character("b")) {
+                setCursorShape(.bar)
+                return .handled
+            }
             .onKeyPress(.character("t")) {
                 toggle.wrappedValue.toggle()
                 return .handled
@@ -402,13 +509,15 @@ private struct ActionListView: View {
     }
 }
 
-/// `ActionRecorder.callsInBody` に従って、`View.body` の中で `CopyToClipboardAction` か `SuspendAction` を呼び出す `View`。
+/// `ActionRecorder.callsInBody` に従って、`View.body` の中で `CopyToClipboardAction`・`SuspendAction`・`SetWindowTitleAction`・`SetCursorShapeAction` のどれかを呼び出す `View`。
 private struct BodyCallingView: View {
     /// 起きたことを書き込む先。
     let recorder: ActionRecorder
 
     @Environment(\.copyToClipboard) private var copyToClipboard
     @Environment(\.suspend) private var suspend
+    @Environment(\.setWindowTitle) private var setWindowTitle
+    @Environment(\.setCursorShape) private var setCursorShape
 
     var body: some View {
         switch recorder.callsInBody {
@@ -418,6 +527,10 @@ private struct BodyCallingView: View {
             recorder.copyResults.append(copyToClipboard("文字列"))
         case .suspend:
             suspend()
+        case .setWindowTitle:
+            setWindowTitle("題名")
+        case .setCursorShape:
+            setCursorShape(.bar)
         }
         return Text("本文")
     }
@@ -428,9 +541,11 @@ private struct BodyCallingView: View {
 private struct EnvironmentHolder {
     @Environment(\.copyToClipboard) var copyToClipboard
     @Environment(\.suspend) var suspend
+    @Environment(\.setWindowTitle) var setWindowTitle
+    @Environment(\.setCursorShape) var setCursorShape
 }
 
-/// `y` を受け取った `TerminalApp.handle(_:)` で `hi` をコピーし、`ActionListView` を描き、`q` で終了する `TerminalApp` に準拠する型。
+/// `y` を受け取った `TerminalApp.handle(_:)` で `hi` をコピーし、`n` でウィンドウタイトルを設定し、`m` でカーソルの形を変え、`ActionListView` を描き、`q` で終了する `TerminalApp` に準拠する型。
 private struct EnvironmentApp: TerminalApp {
 
     /// 起きたことを書き込む先。
@@ -439,6 +554,8 @@ private struct EnvironmentApp: TerminalApp {
     @State private(set) var isFinished = false
 
     @Environment(\.copyToClipboard) private var copyToClipboard
+    @Environment(\.setWindowTitle) private var setWindowTitle
+    @Environment(\.setCursorShape) private var setCursorShape
 
     var body: some View {
         recorder.drawCount += 1
@@ -460,6 +577,12 @@ private struct EnvironmentApp: TerminalApp {
         switch character {
         case "y":
             recorder.copyResults.append(copyToClipboard("hi"))
+            return .handled
+        case "n":
+            setWindowTitle("ハンドル")
+            return .handled
+        case "m":
+            setCursorShape(.underline)
             return .handled
         case "q":
             isFinished = true

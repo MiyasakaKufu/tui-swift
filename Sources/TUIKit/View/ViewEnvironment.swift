@@ -3,6 +3,6 @@
 struct ViewEnvironment {
     /// フォーカスを保持する `FocusProviding`。無ければ、どの ``View`` もフォーカスを持たない。
     var focus: (any FocusProviding)?
-    /// ``CopyToClipboardAction``・``SuspendAction`` を呼び出したときに実行する処理を持つ `ApplicationActions`。無ければ、どちらを呼び出しても何もしない。
+    /// ``CopyToClipboardAction``・``SuspendAction``・``SetWindowTitleAction``・``SetCursorShapeAction`` を呼び出したときに実行する処理を持つ `ApplicationActions`。無ければ、どれを呼び出しても何もしない。
     var actions: ApplicationActions?
 }
