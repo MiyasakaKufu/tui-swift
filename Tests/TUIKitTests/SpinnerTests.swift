@@ -20,6 +20,28 @@ final class SpinnerTests: XCTestCase {
         }
     }
 
+    /// 文字列の並びが空なら、`SpinnerStyle.braille` の並びを使う。
+    func testEmptyFramesFallBackToBraille() async {
+        XCTAssertEqual(SpinnerStyle(frames: [], interval: 1).frames, SpinnerStyle.braille.frames)
+    }
+
+    /// 文字列に含まれる改行を、空白 1 文字に置き換える。
+    func testNewlinesInFramesBecomeSpaces() async {
+        let style = SpinnerStyle(frames: ["a\nb", "c\r\nd", "e"], interval: 1)
+        XCTAssertEqual(style.frames, ["a b", "c d", "e"])
+    }
+
+    /// 秒数が 0 以下か有限でなければ、`SpinnerStyle.braille` の秒数を使う。
+    func testInvalidIntervalFallsBackToBraille() async {
+        for interval in [0, -1, Double.nan, .infinity, -.infinity] {
+            XCTAssertEqual(
+                SpinnerStyle(frames: ["a"], interval: interval).interval,
+                SpinnerStyle.braille.interval,
+                "\(interval) を置き換えない"
+            )
+        }
+    }
+
     /// `tick` 回進めた位置の文字列を描き、最後まで進めたら先頭に戻る。
     func testDrawsFrameAtTickAndWrapsAround() async {
         let style = SpinnerStyle.line

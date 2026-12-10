@@ -1,3 +1,8 @@
+/// ``SpinnerStyle/braille`` が順に描く文字列。
+private let brailleFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+/// ``SpinnerStyle/braille`` が次の文字列へ進めるまでの秒数。
+private let brailleInterval = 0.08
+
 /// ``Spinner`` が順に描く文字列の並びと、次の文字列へ進めるまでの秒数。
 public struct SpinnerStyle: Hashable, Sendable {
     /// 順に描く文字列。
@@ -12,22 +17,21 @@ public struct SpinnerStyle: Hashable, Sendable {
     /// - Parameters:
     ///   - frames: 順に描く文字列。
     ///   - interval: 次の文字列へ進めるまでの秒数。
-    /// - Precondition: `frames` は空でなく、どの文字列も改行を含まない。`interval` は 0 より大きい有限の値。
+    /// - Postcondition: `frames` が空なら、``SpinnerStyle/braille`` の文字列の並びになる。
+    /// - Postcondition: 文字列に含まれる改行は、空白 1 文字に置き換わる。
+    /// - Postcondition: `interval` が 0 以下か有限でなければ、``SpinnerStyle/braille`` の秒数になる。
+    /// - Note: `interval` を短くするほど再描画が増え、CPU を多く使う。
     public init(frames: [String], interval: Double) {
-        precondition(!frames.isEmpty, "frames は空にできない")
-        precondition(frames.allSatisfy { !$0.contains(where: \.isNewline) }, "frames の文字列は改行を含められない")
-        precondition(interval > 0 && interval.isFinite, "interval は 0 より大きい有限の値にする")
-        self.frames = frames
-        self.interval = interval
+        self.frames = frames.isEmpty
+            ? brailleFrames
+            : frames.map { String($0.map { $0.isNewline ? " " : $0 }) }
+        self.interval = interval > 0 && interval.isFinite ? interval : brailleInterval
     }
 
     /// ブライユ点字で、点が円を描くように回る並び。
     ///
     /// - Note: 端末エミュレータのフォントによっては、ブライユ点字の点が欠けたり、幅がずれたりする。そのときは ``SpinnerStyle/line`` を使う。
-    public static let braille = SpinnerStyle(
-        frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
-        interval: 0.08
-    )
+    public static let braille = SpinnerStyle(frames: brailleFrames, interval: brailleInterval)
 
     /// ASCII の `|` `/` `-` `\` で、棒が回る並び。
     public static let line = SpinnerStyle(frames: ["|", "/", "-", "\\"], interval: 0.1)
