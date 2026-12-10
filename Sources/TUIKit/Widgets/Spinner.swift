@@ -117,7 +117,11 @@ public struct Spinner: View {
             if Task.isCancelled { return }
             // 眠るたびに 1 つ足したくなるが、そうすると起きるのが遅れた分が積み重なり、間隔が `interval` より長くなっていく。
             schedule = SpinnerSchedule(elapsed: monotonicSeconds() - start, interval: interval)
-            tick.wrappedValue = base &+ schedule.ticks
+            let next = base &+ schedule.ticks
+            // 比べずに書き込みたくなるが、`interval` が `maximumSleepSeconds` より長いと、回数が変わらないまま起きるたびに同じ値を書き込み、そのたびに再描画する。
+            if next != tick.wrappedValue {
+                tick.wrappedValue = next
+            }
         }
     }
 }
