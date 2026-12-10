@@ -137,10 +137,10 @@ extension TaskView: TaskStartingView {
     func startTaskIfNeeded(in node: ViewNode) {
         let holder = node.object(for: taskHolderLabel) { TaskHolder() }
         if let task = holder.task {
-            guard let id, !(holder.id.map(id.isEqual) ?? false) else { return }
+            guard let id, !(holder.id.map { id.isEqual($0.value) } ?? false) else { return }
             task.cancel()
         }
-        holder.id = id?.value
+        holder.id = id
         let action = self.action
         holder.task = Task { await action() }
     }
@@ -154,10 +154,10 @@ private let taskHolderLabel = "task(_:)"
 final class TaskHolder {
     /// 始めた `Task`。まだ始めていなければ `nil`。
     var task: Task<Void, Never>?
-    /// ``TaskHolder/task`` を始めたときの ``TaskView/id`` の ``TaskID/value``。
+    /// ``TaskHolder/task`` を始めたときの ``TaskView/id``。
     ///
     /// ``View/task(_:)`` で始めたなら `nil`。
-    var id: Any?
+    var id: TaskID?
 
     deinit {
         task?.cancel()

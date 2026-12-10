@@ -59,6 +59,22 @@ final class TaskIDTests: XCTestCase {
         XCTAssertEqual(recorder.records, ["start:0"])
     }
 
+    /// `Optional` の `id` が `nil` のまま変わらなければ、再描画しても `Task` を始め直さない。
+    func testDoesNotRestartTaskWhenOptionalIDStaysNil() async {
+        let recorder = TaskIDRecorder()
+        recorder.id = nil
+        let harness = FocusHarness(size: Size(width: 1, height: 1)) {
+            VStack { recorder.makeView() }
+        }
+        let started = await waitUntil { recorder.records == ["start:nil"] }
+        XCTAssertTrue(started, "View.task(id:_:) の Task が始まらない")
+
+        for _ in 0..<3 { harness.draw() }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertEqual(recorder.records, ["start:nil"])
+    }
+
     /// 条件が満たされるまで待つ。
     ///
     /// - Parameters:
