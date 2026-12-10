@@ -6,7 +6,7 @@ import XCTest
 final class SpinnerTests: XCTestCase {
 
     /// 組み込みの `SpinnerStyle` は、`DisplayWidth.AmbiguousWidth` によらず、どの文字列も `Cell` 1 個分を占める。
-    func testBuiltInStylesOccupyOneCellRegardlessOfAmbiguousWidth() {
+    func testBuiltInStylesOccupyOneCellRegardlessOfAmbiguousWidth() async {
         for style in [SpinnerStyle.braille, SpinnerStyle.line] {
             for ambiguous in [DisplayWidth.AmbiguousWidth.narrow, .wide] {
                 for frame in style.frames {
@@ -21,7 +21,7 @@ final class SpinnerTests: XCTestCase {
     }
 
     /// `tick` 回進めた位置の文字列を描き、最後まで進めたら先頭に戻る。
-    func testDrawsFrameAtTickAndWrapsAround() {
+    func testDrawsFrameAtTickAndWrapsAround() async {
         let style = SpinnerStyle.line
         XCTAssertEqual(render(SpinnerFrame(style: style, tick: 0), width: 1), "|")
         XCTAssertEqual(render(SpinnerFrame(style: style, tick: 2), width: 1), "-")
@@ -30,7 +30,7 @@ final class SpinnerTests: XCTestCase {
     }
 
     /// 幅は、いちばん多くの `Cell` を占める文字列に合わせ、`RenderContext.ambiguousWidth` で数える。
-    func testWidthIsWidestFrameCountedWithAmbiguousWidth() {
+    func testWidthIsWidestFrameCountedWithAmbiguousWidth() async {
         let style = SpinnerStyle(frames: ["…", "."], interval: 1)
         let frame = SpinnerFrame(style: style, tick: 1)
         let proposal = Size(width: 10, height: 10)
@@ -44,7 +44,7 @@ final class SpinnerTests: XCTestCase {
     }
 
     /// どの文字列を描いている間も、横に並べた `View` の位置は変わらない。
-    func testNeighborDoesNotShiftBetweenFrames() {
+    func testNeighborDoesNotShiftBetweenFrames() async {
         let style = SpinnerStyle(frames: ["…", "."], interval: 1)
         for ambiguous in [DisplayWidth.AmbiguousWidth.narrow, .wide] {
             let columns = (0..<style.frames.count).map { tick in
@@ -142,7 +142,7 @@ final class SpinnerTests: XCTestCase {
     // MARK: - SpinnerSchedule
 
     /// 経った秒数を間隔で割った回数と、次の区切りまでの秒数を返す。
-    func testScheduleCountsTicksFromElapsedSeconds() {
+    func testScheduleCountsTicksFromElapsedSeconds() async {
         let start = SpinnerSchedule(elapsed: 0, interval: 0.1)
         XCTAssertEqual(start.ticks, 0)
         XCTAssertEqual(start.secondsUntilNextTick, 0.1, accuracy: 1e-9)
@@ -153,21 +153,21 @@ final class SpinnerTests: XCTestCase {
     }
 
     /// 起きるのが遅れても、次に起きる時刻は回り始めた時刻からの区切りに揃い、遅れを積み重ねない。
-    func testScheduleDoesNotAccumulateLateWakeups() {
+    func testScheduleDoesNotAccumulateLateWakeups() async {
         let late = SpinnerSchedule(elapsed: 0.98, interval: 0.1)
         XCTAssertEqual(late.ticks, 9)
         XCTAssertEqual(late.secondsUntilNextTick, 0.02, accuracy: 1e-9)
     }
 
     /// 回数が `Int` に収まらないほど間隔が短くても、トラップせずに `Int.max` で止まる。
-    func testScheduleSaturatesTicksForTinyInterval() {
+    func testScheduleSaturatesTicksForTinyInterval() async {
         let schedule = SpinnerSchedule(elapsed: 1, interval: .leastNonzeroMagnitude)
         XCTAssertEqual(schedule.ticks, Int.max)
         XCTAssertEqual(schedule.secondsUntilNextTick, 0)
     }
 
     /// 負の経過秒数は 0 として扱う。
-    func testScheduleTreatsNegativeElapsedAsZero() {
+    func testScheduleTreatsNegativeElapsedAsZero() async {
         XCTAssertEqual(SpinnerSchedule(elapsed: -1, interval: 0.1), SpinnerSchedule(elapsed: 0, interval: 0.1))
     }
 
