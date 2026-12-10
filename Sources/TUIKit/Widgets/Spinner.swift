@@ -68,7 +68,7 @@ public struct SpinnerStyle: Hashable, Sendable {
 /// 文字列はティントカラーで描く。
 ///
 /// - Invariant: 幅は ``SpinnerStyle/frames`` のうち、いちばん多くの ``Cell`` を占める文字列に合わせる。どの文字列を描いている間も幅が変わらないので、横に並べた ``View`` の位置はずれない。``Cell`` の数は ``RenderContext/ambiguousWidth`` で数える。
-/// - Note: 描かれている間は、``SpinnerStyle/interval`` ごとに再描画する。描かれなくなると止まる。
+/// - Note: 描かれている間は、``SpinnerStyle/interval`` ごとに再描画する。描かれなくなると止まり、次に描かれたときは最初の文字列から始める。描かれなくなるとは、``View/task(_:)`` と同じく、この ``View`` の記憶域が捨てられること。
 /// - Note: ``Spinner/style`` を差し替えても、それまで進めた回数から続ける。``SpinnerStyle/interval`` が変わったときは、差し替えた時点から新しい間隔で進める。
 public struct Spinner: View {
     /// 描く文字列の並びと、次の文字列へ進めるまでの秒数。
