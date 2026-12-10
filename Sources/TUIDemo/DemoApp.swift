@@ -209,6 +209,20 @@ private struct DemoScreen: View {
                 ProgressBar(value: progress, showsPercentage: true)
             }
 
+            VStack(spacing: 0) {
+                Text("スピナー（組み込みの SpinnerStyle）").foregroundStyle(.secondary)
+                HStack(spacing: 3) {
+                    HStack(spacing: 1) {
+                        Spinner(style: .braille)
+                        Text(".braille")
+                    }
+                    HStack(spacing: 1) {
+                        Spinner(style: .line)
+                        Text(".line")
+                    }
+                }
+            }
+
             if isLoading {
                 HStack(spacing: 1) {
                     Spinner()
