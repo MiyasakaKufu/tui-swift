@@ -292,6 +292,7 @@ private struct Footer: View {
 
     var body: some View {
         HStack(spacing: 2) {
+            ClickCounter()
             for hint in hints {
                 HintLabel(text: hint)
             }
@@ -312,6 +313,18 @@ private struct HintLabel: View {
             .foregroundStyle(.black)
             .background(isHovered ? .yellow : .white)
             .onHover { isHovered = $0 }
+    }
+}
+
+/// クリックされた回数を表示するラベル。
+private struct ClickCounter: View {
+    @State private var count = 0
+
+    var body: some View {
+        Text(" クリック \(count) 回 ")
+            .foregroundStyle(.black)
+            .background(.green)
+            .onTapGesture { count += 1 }
     }
 }
 
