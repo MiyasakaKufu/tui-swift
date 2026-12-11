@@ -72,20 +72,28 @@ extension HoverView: HoverHandlingView {
     var hoverAction: @MainActor (Bool) -> Void { action }
 }
 
-/// 初めて描かれたときに非同期のクロージャを `Task` の中で呼び出し、描かれなくなったらその `Task` を打ち切る ``View``。``View/task(_:)`` で作る。
+/// 初めて描かれたときに非同期のクロージャを `Task` の中で呼び出し、描かれなくなったらその `Task` を打ち切る ``View``。``View/task(_:)``・``View/task(id:_:)`` で作る。
+///
+/// ``View/task(id:_:)`` で作ったものは、`id` 引数の値が変わったときにも、前の `Task` を打ち切って新しい `Task` を始める。
 public struct TaskView<Content: View>: View {
     /// `Task` を結び付ける ``View``。
     public var content: Content
     /// `Task` の中で呼び出すクロージャ。
     let action: @MainActor @Sendable () async -> Void
+    /// 変わったら `Task` を始め直す値。
+    ///
+    /// ``View/task(_:)`` で作ったものは `nil`。
+    let id: TaskID?
 
     /// ``TaskView`` を作る。
     ///
     /// - Parameters:
     ///   - content: `Task` を結び付ける ``View``。
+    ///   - id: 変わったら `Task` を始め直す値。始め直さないなら `nil`。
     ///   - action: `Task` の中で呼び出すクロージャ。
-    init(content: Content, action: @escaping @MainActor @Sendable () async -> Void) {
+    init(content: Content, id: TaskID?, action: @escaping @MainActor @Sendable () async -> Void) {
         self.content = content
+        self.id = id
         self.action = action
     }
 
@@ -93,10 +101,27 @@ public struct TaskView<Content: View>: View {
     public var body: Content { content }
 }
 
-/// ``View/task(_:)`` で作った ``View`` が、たどったときに `ApplicationContext` へ示すもの。
+/// ``TaskView`` が `Task` を始め直すかを決める値と、その比べ方。
+struct TaskID {
+    /// ``View/task(id:_:)`` の `id` 引数の値。
+    let value: Any
+    /// 前に `Task` を始めたときの ``TaskID/value`` を受け取り、等しければ `true` を返すクロージャ。
+    let isEqual: (Any) -> Bool
+
+    /// ``View/task(id:_:)`` の `id` 引数の値から作る。
+    ///
+    /// - Parameters:
+    ///   - value: ``View/task(id:_:)`` の `id` 引数の値。
+    init<ID: Equatable>(_ value: ID) {
+        self.value = value
+        self.isEqual = { ($0 as? ID) == value }
+    }
+}
+
+/// ``View/task(_:)``・``View/task(id:_:)`` で作った ``View`` が、たどったときに `ApplicationContext` へ示すもの。
 @MainActor
 protocol TaskStartingView {
-    /// `node` でまだ `Task` を始めていなければ始める。
+    /// `node` でまだ `Task` を始めていないか、`Task` を始め直す値が変わっていれば、`Task` を始める。
     ///
     /// - Parameters:
     ///   - node: この ``View`` の `ViewNode`。
@@ -104,14 +129,18 @@ protocol TaskStartingView {
 }
 
 extension TaskView: TaskStartingView {
-    /// `node` でまだ `Task` を始めていなければ始める。
+    /// `node` でまだ `Task` を始めていないか、``TaskView/id`` が前に `Task` を始めたときと変わっていれば、`Task` を始める。
     ///
     /// - Parameters:
     ///   - node: この ``View`` の `ViewNode`。
-    /// - Postcondition: 始めた `Task` は、`node` が捨てられたときに打ち切られる。
+    /// - Postcondition: ``TaskView/id`` が変わって始め直したときは、前の `Task` を打ち切っている。始めた `Task` は、`node` が捨てられたときに打ち切られる。
     func startTaskIfNeeded(in node: ViewNode) {
         let holder = node.object(for: taskHolderLabel) { TaskHolder() }
-        guard holder.task == nil else { return }
+        if let task = holder.task {
+            guard let id, !(holder.id.map { id.isEqual($0.value) } ?? false) else { return }
+            task.cancel()
+        }
+        holder.id = id
         let action = self.action
         holder.task = Task { await action() }
     }
@@ -125,6 +154,10 @@ private let taskHolderLabel = "task(_:)"
 final class TaskHolder {
     /// 始めた `Task`。まだ始めていなければ `nil`。
     var task: Task<Void, Never>?
+    /// ``TaskHolder/task`` を始めたときの ``TaskView/id``。
+    ///
+    /// ``View/task(_:)`` で始めたなら `nil`。
+    var id: TaskID?
 
     deinit {
         task?.cancel()
@@ -264,7 +297,37 @@ extension View {
     /// - Note: 描かれなくなるとは、``State`` の記憶域が捨てられるのと同じ規則で、この ``View`` の記憶域が捨てられること。イベントループを抜けたときにも打ち切る。
     /// - Note: 打ち切った後、`action` が終わるのを待たない。`action` は `Task.isCancelled` などで打ち切りに応じる。
     public func task(_ action: @escaping @MainActor @Sendable () async -> Void) -> TaskView<Self> {
-        TaskView(content: self, action: action)
+        TaskView(content: self, id: nil, action: action)
+    }
+
+    /// この ``View`` が初めて描かれたときと、`id` が前の画面の更新の 1 回から変わったときに `action` を `Task` の中で呼び出し、描かれなくなったらその `Task` を打ち切る。
+    ///
+    /// ```swift
+    /// struct ArticleView: View {
+    ///     let articleID: Int
+    ///     @State private var article = "読み込んでいます…"
+    ///
+    ///     var body: some View {
+    ///         Text(article)
+    ///             .task(id: articleID) {
+    ///                 article = await loadArticle(articleID)
+    ///             }
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - id: 変わったら `Task` を始め直す値。
+    ///   - action: `Task` の中で呼び出すクロージャ。
+    /// - Returns: `action` を結び付けた ``TaskView``。
+    /// - Note: `id` が変わったら、前の `Task` を打ち切ってから新しい `Task` を始める。前の `action` が終わるのを待たない。`action` は `Task.isCancelled` などで打ち切りに応じる。
+    /// - Note: 比べるのは、描画より前にたどったときの値どうし。`id` が変わっても、この ``View`` の ``State`` の値は引き継がれる。
+    /// - Note: 描かれなくなるとき、イベントループを抜けたとき、`action` の中での代入の扱いは ``View/task(_:)`` と同じ。
+    public func task<ID: Equatable>(
+        id: ID,
+        _ action: @escaping @MainActor @Sendable () async -> Void
+    ) -> TaskView<Self> {
+        TaskView(content: self, id: TaskID(id), action: action)
     }
 
     /// `value` が前の画面の更新の 1 回から変わったら、その画面の更新の 1 回が終わった後に `action` を呼び出す。
