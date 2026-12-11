@@ -72,6 +72,39 @@ extension HoverView: HoverHandlingView {
     var hoverAction: @MainActor (Bool) -> Void { action }
 }
 
+/// ``TapView/content`` の上で左ボタンを押して離したときに、クロージャを呼び出す ``View``。``View/onTapGesture(perform:)`` で作る。
+public struct TapView<Content: View>: View {
+    /// クリックを受け取る範囲の ``View``。
+    public var content: Content
+    /// クリックされたときに呼び出すクロージャ。
+    let action: @MainActor () -> Void
+
+    /// ``TapView`` を作る。
+    ///
+    /// - Parameters:
+    ///   - content: クリックを受け取る範囲の ``View``。
+    ///   - action: クリックされたときに呼び出すクロージャ。
+    init(content: Content, action: @escaping @MainActor () -> Void) {
+        self.content = content
+        self.action = action
+    }
+
+    /// クリックを受け取る範囲の ``TapView/content``。
+    public var body: Content { content }
+}
+
+/// ``View/onTapGesture(perform:)`` で作った ``View`` が、たどったときに `FocusController` へ示すもの。
+@MainActor
+protocol TapHandlingView {
+    /// クリックされたときに呼び出すクロージャ。
+    var tapAction: @MainActor () -> Void { get }
+}
+
+extension TapView: TapHandlingView {
+    /// クリックされたときに呼び出すクロージャ。
+    var tapAction: @MainActor () -> Void { action }
+}
+
 /// 初めて描かれたときに非同期のクロージャを `Task` の中で呼び出し、描かれなくなったらその `Task` を打ち切る ``View``。``View/task(_:)``・``View/task(id:_:)`` で作る。
 ///
 /// ``View/task(id:_:)`` で作ったものは、`id` 引数の値が変わったときにも、前の `Task` を打ち切って新しい `Task` を始める。
@@ -273,6 +306,35 @@ extension View {
     /// - Note: `action` の中では、``State``・``FocusState`` を付けたプロパティへ代入してよい。
     public func onHover(perform action: @escaping @MainActor (Bool) -> Void) -> HoverView<Self> {
         HoverView(content: self, action: action)
+    }
+
+    /// この ``View`` の上で左ボタンを押し、同じ ``View`` の上で離したら、`action` を呼び出す。
+    ///
+    /// フォーカスを受け取らない ``View``（``Text`` など）をクリックで操作するのに使う。この ``View`` の上かどうかは、``InputEvent`` の `.mouse` を当てるのと同じ規則で決める。手前に重なった別の ``View`` に隠れた位置は上とみなさない。この ``View`` の内側にも ``View/onTapGesture(perform:)`` があれば、内側のものだけを呼び出す。
+    ///
+    /// ```swift
+    /// struct CounterButton: View {
+    ///     @State private var count = 0
+    ///
+    ///     var body: some View {
+    ///         Text(" +1 (\(count)) ")
+    ///             .background(.blue)
+    ///             .onTapGesture { count += 1 }
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - action: クリックされたときに呼び出すクロージャ。
+    /// - Returns: `action` を登録した ``TapView``。
+    /// - Note: 押した位置と離した位置で、いちばん内側の ``View/onTapGesture(perform:)`` が同じときだけ呼び出す。押してから外へ動かして離すと、呼び出さない。
+    /// - Note: 押した位置でフォーカスを受け取る ``View``（``TextField``・``ListView``）が押下を処理したら、呼び出さない。
+    /// - Note: 押した位置か離した位置でいちばん手前に書き込んだ ``View`` が、``View/disabled(_:)`` に `true` を渡した ``View`` の内側か、``View/sheet(isPresented:content:)`` の `content:` の後ろにあるなら、呼び出さない。
+    /// - Note: `ApplicationOptions.mouseTracking` が ``MouseTracking/disabled`` なら、呼び出さない。
+    /// - Note: この ``View`` の内側の ``View`` が ``Buffer`` へ書き込んでいない位置（``Spacer`` が引き取った領域や、``PaddingView`` が空けた領域）は、上とみなさない。矩形全体を上とみなすには、``View/background(_:)`` で塗る。
+    /// - Note: `action` の中では、``State``・``FocusState`` を付けたプロパティへ代入してよい。
+    public func onTapGesture(perform action: @escaping @MainActor () -> Void) -> TapView<Self> {
+        TapView(content: self, action: action)
     }
 
     /// この ``View`` が初めて描かれたときに `action` を `Task` の中で呼び出し、描かれなくなったらその `Task` を打ち切る。

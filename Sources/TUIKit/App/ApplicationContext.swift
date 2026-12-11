@@ -121,6 +121,9 @@ final class FocusController: FocusProviding {
     /// `@FocusState` を付けたプロパティへ代入された回数。
     let assignmentCount = AssignmentCount()
 
+    /// 左ボタンの押下を受け取り、解放をまだ受け取っていない ``View/onTapGesture(perform:)`` の `ViewNode.id`。
+    private var pressedTapNodeID: Int?
+
     /// ``View/onKeyPress(_:action:)`` のクロージャを 1 つ呼び出すたびに呼び出し、`true` を返したら残りのクロージャを呼び出さずに戻るクロージャ。
     var stopsDelivering: @MainActor () -> Bool = { false }
 
@@ -286,27 +289,55 @@ final class FocusController: FocusProviding {
         focusedTarget?.handle(event) ?? false
     }
 
-    /// `event` を、その位置でいちばん手前に ``Buffer`` へ書き込んだ ``View`` か、それを内側に含む ``View`` のうち、最も内側にあるフォーカスを受け取る ``View`` へ渡す。
+    /// `event` を、その位置でいちばん手前に ``Buffer`` へ書き込んだ ``View`` か、それを内側に含む ``View`` のうち、最も内側にあるフォーカスを受け取る ``View`` へ渡す。そこが処理しなければ、最も内側にある ``View/onTapGesture(perform:)`` へ渡す。
     ///
     /// - Parameters:
     ///   - event: 渡す `MouseEvent`。
     ///   - hitRegions: 直前の描画で ``View`` が ``Buffer`` へ書き込んだ矩形。書き込んだ順に並ぶ。
-    /// - Returns: 渡した ``View`` が処理したら `true`。渡す先が無ければ `false`。
-    /// - Postcondition: `event` がボタンの押下で、渡す先があれば、渡す前にフォーカスをそこへ移している。
+    /// - Returns: 渡した ``View`` が処理したら `true`。左ボタンの押下を ``View/onTapGesture(perform:)`` が受け取ったときと、その押下に続く左ボタンの解放も `true`。渡す先が無ければ `false`。
+    /// - Postcondition: `event` がボタンの押下で、渡す先のフォーカスを受け取る ``View`` があれば、渡す前にフォーカスをそこへ移している。
     /// - Postcondition: その位置でいちばん手前に書き込んだ ``View`` が `FocusIndex.acceptsInput(at:)` で `false` になるなら、どの ``View`` にも渡さず、その下に書き込んだ ``View`` にも渡さず、フォーカスも変えない。
+    /// - Postcondition: 左ボタンの解放で、押下を受け取った ``View/onTapGesture(perform:)`` がその位置で最も内側にあるときだけ、そのクロージャを呼び出している。
     func deliver(_ event: MouseEvent, hitRegions: [HitRegion]) -> Bool {
-        guard let region = hitRegions.last(where: { $0.rect.contains(event.position) }),
-              index.acceptsInput(at: region.path),
-              let target = index.targets
-                .filter({ $0.acceptsInput && $0.path.contains(region.path) })
-                .max(by: { $0.path.depth < $1.path.depth })
-        else { return false }
+        let region = hitRegions.last { $0.rect.contains(event.position) }
+        let acceptedPath = region.flatMap { index.acceptsInput(at: $0.path) ? $0.path : nil }
 
-        if event.action == .press {
-            pendingAssignment = nil
-            focus(target.nodeID)
+        if event.button == .left, event.action == .release, let pressedNodeID = pressedTapNodeID {
+            pressedTapNodeID = nil
+            if let path = acceptedPath, let handler = innermostTapHandler(containing: path), handler.nodeID == pressedNodeID {
+                handler.action()
+            }
+            return true
         }
-        return target.handle(.mouse(event))
+        if event.action == .press { pressedTapNodeID = nil }
+
+        guard let path = acceptedPath else { return false }
+        if let target = index.targets
+            .filter({ $0.acceptsInput && $0.path.contains(path) })
+            .max(by: { $0.path.depth < $1.path.depth }) {
+            if event.action == .press {
+                pendingAssignment = nil
+                focus(target.nodeID)
+            }
+            if target.handle(.mouse(event)) { return true }
+        }
+
+        guard event.button == .left, event.action == .press, let handler = innermostTapHandler(containing: path) else {
+            return false
+        }
+        pressedTapNodeID = handler.nodeID
+        return true
+    }
+
+    /// `path` の ``View`` か、それを内側に含む ``View`` のうち、最も内側にある ``View/onTapGesture(perform:)`` を返す。
+    ///
+    /// - Parameters:
+    ///   - path: いちばん手前に ``Buffer`` へ書き込んだ ``View`` の `ViewPath`。
+    /// - Returns: 最も内側にある ``View/onTapGesture(perform:)``。無ければ `nil`。
+    private func innermostTapHandler(containing path: ViewPath) -> TapHandler? {
+        index.tapHandlers
+            .filter { $0.path.contains(path) }
+            .max { $0.path.depth < $1.path.depth }
     }
 
     /// フォーカスを持ち、`FocusTarget.acceptsInput` が `true` の ``View`` の `FocusTarget`。
@@ -374,6 +405,8 @@ struct FocusIndex {
     private(set) var bindings: [FocusBinding] = []
     /// ``View/onKeyPress(_:action:)`` のクロージャ。
     private(set) var keyPressHandlers: [KeyPressHandler] = []
+    /// ``View/onTapGesture(perform:)`` のクロージャ。
+    private(set) var tapHandlers: [TapHandler] = []
     /// `content:` を表示している ``SheetView`` の `ViewNode.id`。
     private(set) var presentedSheets: Set<Int> = []
     /// `FocusIndex.acceptsInput(at:)` が `false` を返す ``View`` の `ViewPath` が始まる `ViewPath`。``View/disabled(_:)`` に `true` を渡した ``DisabledView`` の `ViewPath` と、`content:` を表示している ``SheetView`` の後ろにある ``View`` の `ViewPath`。
@@ -422,6 +455,9 @@ struct FocusIndex {
                     acceptsInput: acceptsInput,
                     action: handler.keyAction
                 ))
+            }
+            if let handler = view as? any TapHandlingView {
+                tapHandlers.append(TapHandler(nodeID: node.id, path: node.path, action: handler.tapAction))
             }
         }
     }
@@ -513,6 +549,17 @@ struct KeyPressHandler {
         if case .character = key { return event.modifiers.isEmpty || event.modifiers == .shift }
         return event.modifiers.isEmpty
     }
+}
+
+/// ``View/onTapGesture(perform:)`` 1 つ分。
+@MainActor
+struct TapHandler {
+    /// ``View/onTapGesture(perform:)`` の戻り値の ``View`` の `ViewNode.id`。
+    let nodeID: Int
+    /// ``View/onTapGesture(perform:)`` の戻り値の ``View`` の `ViewPath`。
+    let path: ViewPath
+    /// ``View/onTapGesture(perform:)`` に渡されたクロージャ。
+    let action: @MainActor () -> Void
 }
 
 /// ``View/focused(_:equals:)``・``View/focused(_:)`` 1 つ分。
