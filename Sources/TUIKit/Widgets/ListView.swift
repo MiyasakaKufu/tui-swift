@@ -135,7 +135,6 @@ public final class ListState {
     func settleScrollOffset(visibleRows: Int) {
         let rowsChanged = renderedRows != visibleRows
         renderedRows = visibleRows
-        // 選択を動かす操作が表示位置を合わせ終えているので、選択位置を比べなくてよいと考えたくなるが、TUIKit を使う開発者のコードが `Binding` で渡すプロパティを直接書き換えると操作を通らず、選択が表示範囲の外に残る。
         if rowsChanged || followedSelection != selectedIndex {
             followSelection()
         }
@@ -354,14 +353,12 @@ extension ListView: FocusableView {
     ///   - placement: 直前の描画でのこの ``ListView`` の矩形と、`.mouse` の位置にある項目の位置。
     /// - Returns: 縦方向のホイールか、項目の上での左ボタンの押下なら `true`。
     private func handle(_ event: MouseEvent, placement: RenderedPlacement) -> Bool {
-        // `MouseAction` の残りの `case` を `default` にまとめたくなるが、`MouseAction` に扱いを決めるべき `case` が増えても、コンパイルが通ったまま黙って無視される。
         switch event.action {
         case .scrollUp, .scrollDown:
             let rows = event.action == .scrollUp ? -state.wheelScrollRows : state.wheelScrollRows
             state.scroll(by: rows)
             return true
         case .press:
-            // ボタンを問わず選択したくなるが、右ボタンや拡張ボタンに別の操作を割り当てた TUIKit アプリで、その操作のたびに選択が動いてしまう。
             guard event.button == .left, let item = placement.item else { return false }
             state.select(item)
             return true
