@@ -19,15 +19,13 @@ public final class ListState {
         return min(max(0, raw), itemCount - 1)
     }
 
-    /// 直前の描画で使った選択位置。まだ描画していなければ `nil`。
-    private var renderedSelection: Int?
     /// 直前の描画で使った矩形の行数。まだ描画していなければ `nil`。
     private var renderedRows: Int?
-    /// 次の描画で、選択している項目が見える位置まで ``ListState/scrollOffset`` を動かすなら `true`。
-    private var scrollsToSelection = false
+    /// ``ListState/scrollOffset`` を最後に合わせた選択位置。合わせ直す必要があれば `nil`。
+    private var followedSelection: Int?
     /// 表示の先頭にある項目の位置。
     ///
-    /// - Note: 表示できる行数は描画のたびに決まるので、``ListState/select(_:)`` などで選択を動かしても、選択している項目が見える位置へ動くのは次に描画したとき。
+    /// - Note: ``ListState/select(_:)`` などで選択を動かすと、直前の描画の行数で、選択している項目が見える位置へ動く。まだ描画していなければ、最初の描画で動く。
     public private(set) var scrollOffset: Int = 0
     /// ホイール 1 回で動かす行数。
     public var wheelScrollRows: Int = 2
@@ -38,7 +36,7 @@ public final class ListState {
             // 同じ値の代入で表示位置を選択へ戻してはいけない。
             // `ListView` は `Application.draw()` のたびに作られ、同じ項目数が入り直すので、ホイールで動かした表示位置が次の `Application.draw()` で消える。
             guard itemCount != oldValue else { return }
-            scrollsToSelection = true
+            followedSelection = nil
         }
     }
 
@@ -79,7 +77,7 @@ public final class ListState {
     ///   - index: 選択する位置。範囲外の値は端へ丸められる。
     public func select(_ index: Int) {
         setSelection(index)
-        scrollsToSelection = true
+        followSelection()
     }
 
     /// 選択を上へ動かす。
@@ -88,7 +86,7 @@ public final class ListState {
     ///   - amount: 動かす行数。
     public func moveUp(by amount: Int = 1) {
         setSelection(selectedIndex - amount)
-        scrollsToSelection = true
+        followSelection()
     }
 
     /// 選択を下へ動かす。
@@ -97,56 +95,58 @@ public final class ListState {
     ///   - amount: 動かす行数。
     public func moveDown(by amount: Int = 1) {
         setSelection(selectedIndex + amount)
-        scrollsToSelection = true
+        followSelection()
     }
 
     /// 先頭の項目を選択する。
     public func moveToStart() {
         setSelection(0)
-        scrollsToSelection = true
+        followSelection()
     }
 
     /// 末尾の項目を選択する。
     public func moveToEnd() {
         setSelection(itemCount - 1)
-        scrollsToSelection = true
+        followSelection()
     }
 
     /// 表示位置だけを動かす。選択は動かさない。
     ///
     /// - Parameters:
-    ///   - amount: 動かす行数。正で下、負で上。表示位置は項目の範囲へ丸められる。
-    /// - Note: 表示できる行数は描画のたびに決まるので、末尾の項目より下に空いた行を作らない位置へ丸めるのは、次に描画したとき。
+    ///   - amount: 動かす行数。正で下、負で上。末尾の項目より下に空いた行を作らない範囲へ丸められる。
+    /// - Note: 表示できる行数は描画で決まるので、まだ描画していなければ動かさない。
     public func scroll(by amount: Int) {
-        scroll(by: amount, visibleRows: 1)
-    }
-
-    /// `visibleRows` 行に並べたときに、末尾の項目より下に空いた行を作らない範囲で、表示位置だけを動かす。
-    ///
-    /// - Parameters:
-    ///   - amount: 動かす行数。正で下、負で上。
-    ///   - visibleRows: 一度に表示できる行数。
-    func scroll(by amount: Int, visibleRows: Int) {
-        scrollsToSelection = false
-        scrollOffset = clampedScrollOffset(scrollOffset + amount, visibleRows: visibleRows)
+        guard let renderedRows else { return }
+        if followedSelection != selectedIndex {
+            followSelection()
+        }
+        scrollOffset = clampedScrollOffset(scrollOffset + amount, visibleRows: renderedRows)
     }
 
     /// `visibleRows` 行に並べる描画のために、表示位置を決める。
     ///
     /// - Parameters:
     ///   - visibleRows: 一度に表示できる行数。
-    /// - Postcondition: ``ListState/scrollOffset`` は、末尾の項目より下に空いた行を作らない値になる。直前の描画から、選択を動かす操作をしたか、選択位置か `visibleRows` が変わっていれば、選択している項目が見える値になる。選択位置は書き換えない。
+    /// - Postcondition: ``ListState/scrollOffset`` は、末尾の項目より下に空いた行を作らない値になる。表示位置を最後に選択へ合わせてから、選択位置か項目の総数か `visibleRows` が変わっていれば、選択している項目が見える値になる。選択位置は書き換えない。
     func settleScrollOffset(visibleRows: Int) {
-        let selection = selectedIndex
-        var offset = scrollOffset
-        // 選択を動かす操作が `scrollsToSelection` を `true` にするので、選択位置の変化を見なくてよいと考えたくなるが、TUIKit を使う開発者のコードが `Binding` で渡すプロパティを直接書き換えると操作を通らず、選択が表示範囲の外に残る。
-        if scrollsToSelection || renderedSelection != selection || renderedRows != visibleRows {
-            offset = min(max(offset, selection - visibleRows + 1), selection)
-        }
-        scrollOffset = clampedScrollOffset(offset, visibleRows: visibleRows)
-        scrollsToSelection = false
-        renderedSelection = selection
+        let rowsChanged = renderedRows != visibleRows
         renderedRows = visibleRows
+        // 選択を動かす操作が表示位置を合わせ終えているので、選択位置を比べなくてよいと考えたくなるが、TUIKit を使う開発者のコードが `Binding` で渡すプロパティを直接書き換えると操作を通らず、選択が表示範囲の外に残る。
+        if rowsChanged || followedSelection != selectedIndex {
+            followSelection()
+        }
+        scrollOffset = clampedScrollOffset(scrollOffset, visibleRows: visibleRows)
+    }
+
+    /// 選択している項目が見える位置まで、表示位置を動かす。
+    ///
+    /// - Postcondition: まだ描画していなければ、何も変えない。
+    private func followSelection() {
+        guard let renderedRows else { return }
+        let selection = selectedIndex
+        let offset = min(max(scrollOffset, selection - renderedRows + 1), selection)
+        scrollOffset = clampedScrollOffset(offset, visibleRows: renderedRows)
+        followedSelection = selection
     }
 
     /// `offset` を、末尾の項目より下に空いた行を作らない範囲へ丸めて返す。
@@ -250,7 +250,7 @@ public struct ListView: PrimitiveView {
     ///   - buffer: 描画先の ``Buffer``。
     ///   - rect: 描画する矩形。
     ///   - context: 文字列の幅を測るときに ``RenderContext/ambiguousWidth`` を読み、行の ``Style`` を決める ``RenderContext``。
-    /// - Postcondition: `state.scrollOffset` は、末尾の項目より下に空いた行を作らない値になる。直前の描画から、選択を動かす操作をしたか、選択位置か `rect` の高さが変わっていれば、選択している項目が見える値になる。
+    /// - Postcondition: `state.scrollOffset` は、末尾の項目より下に空いた行を作らない値になる。表示位置を最後に選択へ合わせてから、選択位置か項目の総数か `rect` の高さが変わっていれば、選択している項目が見える値になる。
     /// - Postcondition: ``View/disabled(_:)`` に `true` を渡した ``View`` の内側なら、選択行を含むすべての行を、文字に ``TextAttributes/dim`` を足した ``Style`` で書き込む。
     public func render(into buffer: inout Buffer, rect: Rect, context: RenderContext) {
         guard !rect.isEmpty else { return }
@@ -353,9 +353,8 @@ extension ListView: FocusableView {
         // `MouseAction` の残りの `case` を `default` にまとめたくなるが、`MouseAction` に扱いを決めるべき `case` が増えても、コンパイルが通ったまま黙って無視される。
         switch event.action {
         case .scrollUp, .scrollDown:
-            guard let rect = placement.rect else { return false }
             let rows = event.action == .scrollUp ? -state.wheelScrollRows : state.wheelScrollRows
-            state.scroll(by: rows, visibleRows: rect.height)
+            state.scroll(by: rows)
             return true
         case .press:
             // ボタンを問わず選択したくなるが、右ボタンや拡張ボタンに別の操作を割り当てた TUIKit アプリで、その操作のたびに選択が動いてしまう。

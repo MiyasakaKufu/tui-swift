@@ -156,7 +156,7 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(state.selectedIndex, 0)
     }
 
-    /// `ListState.scrollOffset` は項目の範囲に収まり、端を超えない。描く前に続けて届いたホイールでも同じ。
+    /// `ListState.scrollOffset` は、描く前に続けて届いたホイールでも項目の範囲に収まる。
     func testListWheelStopsAtBounds() async {
         let state = ListState()
         let harness = listHarness(state, itemCount: 8, visibleRows: 5)
@@ -350,6 +350,88 @@ final class WidgetTests: XCTestCase {
         state.scroll(by: 100)
         XCTAssertEqual(render(ListView(items: items, state: state), width: 5, height: 2), "  c  \n  d  ")
         XCTAssertEqual(state.scrollOffset, 2)
+    }
+
+    /// まとめて届いたキーとホイールは、1 つずつ描いたときと同じ `ListState.scrollOffset` になる。
+    func testListEventsInOneBatchMatchEventsDrawnOneByOne() async {
+        let wheelDown = mouse(.scrollDown, at: Point(x: 1, y: 1))
+        let wheelUp = mouse(.scrollUp, at: Point(x: 1, y: 1))
+        let pageDown = InputEvent.key(KeyEvent(.pageDown))
+        let batches: [[InputEvent]] = [
+            [pageDown, pageDown, wheelDown],
+            [wheelDown, wheelDown, .key(KeyEvent(.down)), wheelDown],
+            [.key(KeyEvent(.end)), wheelDown, wheelUp, .key(KeyEvent(.up))],
+        ]
+        for events in batches {
+            let batched = ListState()
+            listHarness(batched, itemCount: 100, visibleRows: 5).send(events)
+            let drawn = ListState()
+            let harness = listHarness(drawn, itemCount: 100, visibleRows: 5)
+            for event in events { harness.send([event]) }
+
+            XCTAssertEqual(batched.scrollOffset, drawn.scrollOffset, "\(events)")
+            XCTAssertEqual(batched.selectedIndex, drawn.selectedIndex, "\(events)")
+        }
+    }
+
+    func testListScrollAfterSelectBeforeRedrawIsKept() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 100, visibleRows: 5)
+
+        state.select(50)
+        XCTAssertEqual(state.scrollOffset, 46)
+        state.scroll(by: 2)
+        harness.draw()
+
+        XCTAssertEqual(state.scrollOffset, 48)
+    }
+
+    func testListScrollStopsAtEndBeforeRedraw() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 20, visibleRows: 5)
+
+        state.scroll(by: 18)
+        XCTAssertEqual(state.scrollOffset, 15)
+        state.scroll(by: -1)
+        harness.draw()
+
+        XCTAssertEqual(state.scrollOffset, 14)
+    }
+
+    /// `Binding` で渡すプロパティを直接書き換えてから動かした `ListState.scrollOffset` も、次の描画で残る。
+    func testListScrollAfterWritingBindingIsKept() async {
+        var selection = 0
+        let state = ListState()
+        let harness = FocusHarness(size: Size(width: 10, height: 5)) {
+            ListView(
+                items: (0..<100).map(String.init),
+                selection: Binding(get: { selection }, set: { selection = $0 }),
+                state: state
+            )
+        }
+
+        selection = 50
+        state.scroll(by: 2)
+        harness.draw()
+
+        XCTAssertEqual(state.scrollOffset, 48)
+    }
+
+    func testListScrollsToSelectionWhenItemCountChanges() async {
+        var itemCount = 100
+        let state = ListState()
+        let harness = FocusHarness(size: Size(width: 10, height: 5)) {
+            ListView(items: (0..<itemCount).map(String.init), state: state)
+        }
+        state.select(50)
+        state.scroll(by: 20)
+        harness.draw()
+        XCTAssertEqual(state.scrollOffset, 66)
+
+        itemCount = 90
+        harness.draw()
+
+        XCTAssertEqual(state.scrollOffset, 50)
     }
 
     /// 表示できる行数が変わったときは、`ListState.scrollOffset` が選択の見える位置へ戻る。

@@ -97,7 +97,9 @@ final class FocusHarness<V: View> {
         draw()
     }
 
-    /// `events` を、間で描かずに続けて渡してから描く。`Application` に `InputEvent` がまとめて届いたときに当たる。
+    /// `events` を、間で描かずに続けて渡してから描く。
+    ///
+    /// `Application` に `InputEvent` がまとめて届いたときに当たる。
     ///
     /// - Parameters:
     ///   - events: 渡す `.key`・`.mouse`・`.paste`。
