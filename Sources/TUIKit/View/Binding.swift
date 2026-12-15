@@ -3,7 +3,7 @@
 /// ``TextField`` の `text:` 引数や ``ListView`` の `selection:` 引数に渡すと、``TextFieldState``・``ListState`` が、``TerminalApp`` に準拠する型のインスタンスプロパティや、``View`` の `@State` を付けたプロパティを書き換える。
 /// 値を取得するクロージャと書き換えるクロージャの組を持つだけの値型で、プロパティは ``Binding`` の中へ移らない。
 ///
-/// - Note: ``TextField``・``ListView`` に ``Binding`` で渡したプロパティを書き換えるのは、`TextFieldState.handle(_: InputEvent)`・``ListState/handle(_:)``・``ListState/select(_:)`` など、``TextFieldState``・``ListState`` のメソッドだけ。
+/// - Note: ``TextField``・``ListView`` に ``Binding`` で渡したプロパティを書き換えるのは、`TextFieldState.handle(_: InputEvent)`・``ListState/select(_:)`` など、``TextFieldState``・``ListState`` のメソッドだけ。フォーカスを持つ ``TextField``・``ListView`` が受け取った ``InputEvent`` も、これらのメソッドで書き換える。
 ///   ``TextField``・``ListView`` の ``View/sizeThatFits(_:context:)`` と ``View/render(into:rect:context:)`` では値を取得するだけ。
 /// - Warning: TUIKit を使う開発者が書く ``View`` の ``View/body``・``View/sizeThatFits(_:context:)``・``View/layoutTraits(context:)``・``View/render(into:rect:context:)`` の中で ``Binding/wrappedValue`` へ代入すると、画面の更新の 1 回のうちに同じ ``View`` を何度も辿るため、``View/sizeThatFits(_:context:)`` で取得した値と ``View/render(into:rect:context:)`` で取得した値が食い違う。
 @MainActor

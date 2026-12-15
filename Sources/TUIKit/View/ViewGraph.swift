@@ -65,6 +65,16 @@ struct HitRegion {
     let path: ViewPath
     /// ``View`` が ``Buffer`` へ書き込んだ矩形。
     let rect: Rect
+    /// 書き込んだ矩形が属する項目。項目に属さなければ `nil`。
+    let item: HitItem?
+}
+
+/// 項目を並べて描く ``View``（``ListView`` など）の、項目 1 つを指すもの。
+struct HitItem: Equatable {
+    /// 項目を並べて描く ``View`` の `ViewPath`。
+    let owner: ViewPath
+    /// `HitItem.owner` の ``View`` の中での項目の位置。
+    let index: Int
 }
 
 /// `ViewNode` を、`ViewPath` ごとに `Application.draw()` をまたいで保持するもの。
@@ -100,6 +110,9 @@ final class ViewGraph {
 
     /// 最後の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで描画された ``TextField`` が示した、端末エミュレータのカーソルの位置。`ViewNode.id` ごとに持つ。
     private(set) var cursorPoints: [Int: Point] = [:]
+
+    /// 最後の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで、``View/render(into:rect:context:)`` の `rect` 引数に渡した、空でない矩形。`ViewNode.id` ごとに持つ。
+    private(set) var renderedRects: [Int: Rect] = [:]
 
     /// 保持している `ViewNode` の数。
     var nodeCount: Int { nodes.count }
@@ -148,9 +161,20 @@ final class ViewGraph {
     /// - Parameters:
     ///   - rect: ``Buffer`` へ書き込んだ矩形。
     ///   - path: 書き込んだ ``View`` の `ViewPath`。
-    func recordHitRegion(_ rect: Rect, path: ViewPath) {
+    ///   - item: `rect` が属する項目。項目に属さなければ `nil`。
+    func recordHitRegion(_ rect: Rect, path: ViewPath, item: HitItem?) {
         guard !rect.isEmpty else { return }
-        hitRegions.append(HitRegion(path: path, rect: rect))
+        hitRegions.append(HitRegion(path: path, rect: rect, item: item))
+    }
+
+    /// ``View/render(into:rect:context:)`` の `rect` 引数に渡す矩形を記録する。
+    ///
+    /// - Parameters:
+    ///   - rect: 渡す矩形。空なら記録しない。
+    ///   - node: ``View/render(into:rect:context:)`` を呼び出される ``View`` の `ViewNode`。
+    func recordRenderedRect(_ rect: Rect, of node: ViewNode) {
+        guard !rect.isEmpty else { return }
+        renderedRects[node.id] = rect
     }
 
     /// 描画された ``TextField`` が示した、端末エミュレータのカーソルの位置を記録する。
@@ -227,6 +251,7 @@ final class ViewGraph {
         visitedViews = []
         hitRegions = []
         cursorPoints = [:]
+        renderedRects = [:]
 
         let context = RenderContext(
             node: rootNode,
@@ -234,6 +259,7 @@ final class ViewGraph {
             screen: bounds,
             ambiguousWidth: ambiguousWidth
         )
+        recordRenderedRect(bounds, of: rootNode)
         view.render(into: &buffer, rect: bounds, context: context)
 
         nodes = nodes.filter { $0.value.lastVisitedFrame == frame }

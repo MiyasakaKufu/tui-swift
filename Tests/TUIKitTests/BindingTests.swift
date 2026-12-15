@@ -115,12 +115,14 @@ final class BindingTests: XCTestCase {
     func testListViewMovesAppSelection() async {
         let model = Model()
         let state = ListState()
-        _ = ListView(items: ["a", "b", "c"], selection: Binding(model, \.selection), state: state)
+        let harness = FocusHarness(size: Size(width: 5, height: 3)) {
+            ListView(items: ["a", "b", "c"], selection: Binding(model, \.selection), state: state)
+        }
 
-        XCTAssertTrue(state.handle(key(.down)))
-        XCTAssertTrue(state.handle(key(.down)))
+        XCTAssertEqual(harness.press(.down), .handled)
+        XCTAssertEqual(harness.press(.down), .handled)
         XCTAssertEqual(model.selection, 2)
-        XCTAssertTrue(state.handle(key(.down)))
+        XCTAssertEqual(harness.press(.down), .handled)
         XCTAssertEqual(model.selection, 2, "末尾で止まること")
     }
 
@@ -152,9 +154,11 @@ final class BindingTests: XCTestCase {
     func testListViewDoesNotWriteBackWhenSelectionStays() async {
         let model = Model()
         let state = ListState()
-        _ = ListView(items: ["a", "b"], selection: Binding(model, \.selection), state: state)
+        let harness = FocusHarness(size: Size(width: 5, height: 2)) {
+            ListView(items: ["a", "b"], selection: Binding(model, \.selection), state: state)
+        }
 
-        XCTAssertTrue(state.handle(key(.up)))
+        XCTAssertEqual(harness.press(.up), .handled)
         XCTAssertEqual(model.selectionWrites, 0)
     }
 }

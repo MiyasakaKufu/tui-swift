@@ -28,113 +28,191 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(render(bar, width: 10, height: 1), "███░░░ 50%")
     }
 
-    // MARK: - ListState
+    // MARK: - ListView
 
-    /// 描画済みとみなせる `ListState` を返す。
+    /// `itemCount` 個の項目を並べた `ListView` を、画面全体に描く `FocusHarness` を返す。
     ///
     /// - Parameters:
+    ///   - state: `ListView` に渡す `ListState`。
     ///   - itemCount: 項目の総数。
-    ///   - visibleRows: 一度に表示できる行数。
-    ///   - width: 描画した矩形の幅（`Cell` の数）。
-    /// - Returns: 原点から広げた矩形を `ListState.renderedRect` に持つ `ListState`。
-    private func listState(itemCount: Int, visibleRows: Int, width: Int = 10) -> ListState {
-        let state = ListState(itemCount: itemCount)
-        state.renderedRect = Rect(x: 0, y: 0, width: width, height: visibleRows)
-        return state
+    ///   - visibleRows: 画面の行数。
+    /// - Returns: 幅が 10 の画面に 1 回描いた `FocusHarness`。
+    private func listHarness(_ state: ListState, itemCount: Int, visibleRows: Int) -> FocusHarness<ListView> {
+        FocusHarness(size: Size(width: 10, height: visibleRows)) {
+            ListView(items: (0..<itemCount).map(String.init), state: state)
+        }
     }
 
-    func testListStateScrollsToKeepSelectionVisible() async {
-        let state = listState(itemCount: 10, visibleRows: 3)
-        for _ in 0..<4 { state.moveDown() }
+    /// 20 個の項目を並べた `ListView` を、左上が (2, 1)、幅 5、高さ 4 の矩形に描く `FocusHarness` を返す。
+    ///
+    /// - Parameters:
+    ///   - state: `ListView` に渡す `ListState`。
+    /// - Returns: 幅 10、高さ 7 の画面に 1 回描いた `FocusHarness`。
+    private func offsetListHarness(_ state: ListState) -> FocusHarness<PaddingView<ListView>> {
+        FocusHarness(size: Size(width: 10, height: 7)) {
+            ListView(items: (0..<20).map(String.init), state: state)
+                .padding(EdgeInsets(top: 1, leading: 2, bottom: 2, trailing: 3))
+        }
+    }
+
+    /// マウスの操作 1 つの `InputEvent` を返す。
+    ///
+    /// - Parameters:
+    ///   - action: 操作の種類。
+    ///   - point: 操作する位置。
+    ///   - button: 操作するボタン。
+    /// - Returns: `.mouse`。
+    private func mouse(_ action: MouseAction, at point: Point, button: MouseButton = .none) -> InputEvent {
+        .mouse(MouseEvent(position: point, button: button, action: action))
+    }
+
+    func testListScrollsToKeepSelectionVisible() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 10, visibleRows: 3)
+        for _ in 0..<4 { harness.press(.down) }
         XCTAssertEqual(state.selectedIndex, 4)
         XCTAssertEqual(state.scrollOffset, 2)
     }
 
     func testListStateStopsAtBounds() async {
-        let state = listState(itemCount: 3, visibleRows: 3)
+        let state = ListState(itemCount: 3)
         state.moveUp()
         XCTAssertEqual(state.selectedIndex, 0)
         state.moveDown(by: 10)
         XCTAssertEqual(state.selectedIndex, 2)
     }
 
-    func testListStateHandlesArrowKeys() async {
-        let state = listState(itemCount: 3, visibleRows: 3)
-        XCTAssertTrue(state.handle(.key(KeyEvent(.down))))
-        XCTAssertEqual(state.selectedIndex, 1)
-        XCTAssertTrue(state.handle(.key(KeyEvent(.up))))
+    func testListMovesSelectionWithKeys() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 10, visibleRows: 3)
+        let expectations: [(key: Key, selection: Int)] = [
+            (.down, 1), (.character("j"), 2), (.up, 1), (.character("k"), 0),
+            (.pageDown, 3), (.pageUp, 0), (.end, 9), (.home, 0),
+        ]
+        for (key, selection) in expectations {
+            XCTAssertEqual(harness.press(key), .handled, "\(key)")
+            XCTAssertEqual(state.selectedIndex, selection, "\(key)")
+        }
+        XCTAssertNil(harness.press(.enter))
+    }
+
+    /// 描かれなかった `ListView` は、前に描かれたときの行数を PageDown に使わない。
+    func testListNotDrawnMovesOneItemWithPageDown() async {
+        let state = ListState()
+        var hidesList = false
+        let harness = FocusHarness(size: Size(width: 10, height: 3)) {
+            VStack(spacing: 0) {
+                if hidesList {
+                    Text("x").frame(height: 3)
+                }
+                ListView(items: (0..<10).map(String.init), state: state)
+            }
+        }
+        harness.press(.pageDown)
+        XCTAssertEqual(state.selectedIndex, 3)
+
+        hidesList = true
+        harness.draw()
+        harness.press(.pageDown)
+        XCTAssertEqual(state.selectedIndex, 4)
+
+        hidesList = false
+        harness.draw()
+        XCTAssertEqual(harness.line(2), "> 4       ")
+    }
+
+    /// 描かれなかった `ListView` は、前に描かれていた位置で起きたホイールと押下を処理しない。
+    func testListNotDrawnIgnoresMouse() async {
+        let state = ListState()
+        var hidesList = false
+        let harness = FocusHarness(size: Size(width: 10, height: 3)) {
+            VStack(spacing: 0) {
+                if hidesList {
+                    Spacer().frame(height: 3)
+                }
+                ListView(items: (0..<10).map(String.init), state: state)
+            }
+        }
+        hidesList = true
+        harness.draw()
+
+        let point = Point(x: 0, y: 2)
+        XCTAssertEqual(harness.send([mouse(.scrollDown, at: point), mouse(.press, at: point, button: .left)]), [false, false])
         XCTAssertEqual(state.selectedIndex, 0)
-        XCTAssertFalse(state.handle(.key(KeyEvent(.enter))))
+        XCTAssertEqual(state.scrollOffset, 0)
     }
 
     /// ホイールは `ListState.selectedIndex` ではなく `ListState.scrollOffset` を動かす。
-    func testListStateScrollsViewportWithWheel() async {
-        let state = listState(itemCount: 20, visibleRows: 5)
-        let down = MouseEvent(position: Point(x: 1, y: 1), button: .none, action: .scrollDown)
-        XCTAssertTrue(state.handle(.mouse(down)))
+    func testListScrollsWithWheel() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 20, visibleRows: 5)
+        let point = Point(x: 1, y: 1)
+        XCTAssertEqual(harness.send([mouse(.scrollDown, at: point)]), [true])
         XCTAssertEqual(state.scrollOffset, state.wheelScrollRows)
         XCTAssertEqual(state.selectedIndex, 0, "選択は動かないこと")
 
-        let up = MouseEvent(position: Point(x: 1, y: 1), button: .none, action: .scrollUp)
-        XCTAssertTrue(state.handle(.mouse(up)))
+        XCTAssertEqual(harness.send([mouse(.scrollUp, at: point)]), [true])
         XCTAssertEqual(state.scrollOffset, 0)
         XCTAssertEqual(state.selectedIndex, 0)
     }
 
-    /// `ListState.scrollOffset` は項目の範囲に収まり、端を超えない。
-    func testListStateWheelStopsAtBounds() async {
-        let state = listState(itemCount: 8, visibleRows: 5)
-        let down = MouseEvent(position: Point(x: 1, y: 1), button: .none, action: .scrollDown)
-        for _ in 0..<10 { XCTAssertTrue(state.handle(.mouse(down))) }
+    /// `ListState.scrollOffset` は項目の範囲に収まり、端を超えない。描く前に続けて届いたホイールでも同じ。
+    func testListWheelStopsAtBounds() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 8, visibleRows: 5)
+        let point = Point(x: 1, y: 1)
+        XCTAssertEqual(
+            harness.send(Array(repeating: mouse(.scrollDown, at: point), count: 10)),
+            Array(repeating: true, count: 10)
+        )
         XCTAssertEqual(state.scrollOffset, 3)
 
-        let up = MouseEvent(position: Point(x: 1, y: 1), button: .none, action: .scrollUp)
-        for _ in 0..<10 { XCTAssertTrue(state.handle(.mouse(up))) }
+        harness.send(Array(repeating: mouse(.scrollDown, at: point), count: 10) + [mouse(.scrollUp, at: point)])
+        XCTAssertEqual(state.scrollOffset, 1, "端で止まった分のホイールを溜めないこと")
+
+        harness.send(Array(repeating: mouse(.scrollUp, at: point), count: 10))
         XCTAssertEqual(state.scrollOffset, 0)
     }
 
     /// リストの外（隣のペインなど）で起きたホイールは処理しない。
-    func testListStateIgnoresWheelOutsideRenderedRect() async {
-        let state = ListState(itemCount: 20)
-        state.renderedRect = Rect(x: 2, y: 1, width: 5, height: 4)
+    func testListIgnoresWheelOutsideItsRect() async {
+        let state = ListState()
+        let harness = offsetListHarness(state)
 
         for position in [Point(x: 1, y: 2), Point(x: 7, y: 2), Point(x: 4, y: 0), Point(x: 4, y: 5)] {
-            let event = MouseEvent(position: position, button: .none, action: .scrollDown)
-            XCTAssertFalse(state.handle(.mouse(event)), "\(position) は範囲外")
+            XCTAssertEqual(harness.send([mouse(.scrollDown, at: position)]), [false], "\(position) は範囲外")
             XCTAssertEqual(state.scrollOffset, 0)
         }
 
-        let inside = MouseEvent(position: Point(x: 2, y: 1), button: .none, action: .scrollDown)
-        XCTAssertTrue(state.handle(.mouse(inside)))
+        XCTAssertEqual(harness.send([mouse(.scrollDown, at: Point(x: 2, y: 1))]), [true])
         XCTAssertEqual(state.scrollOffset, state.wheelScrollRows)
     }
 
-    /// 一度も描画していない状態では、どこで起きたホイールも処理しない。
-    func testListStateIgnoresWheelBeforeFirstRender() async {
-        let state = ListState(itemCount: 20)
-        let event = MouseEvent(position: .zero, button: .none, action: .scrollDown)
-        XCTAssertFalse(state.handle(.mouse(event)))
+    /// 選択を動かす操作をすると、選択が動かなくても、`ListState.scrollOffset` は選択の見える位置へ戻る。
+    func testListSelectionScrollsBackAfterWheel() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 20, visibleRows: 5)
+        let wheel = Array(repeating: mouse(.scrollDown, at: Point(x: 1, y: 1)), count: 5)
+        harness.send(wheel)
+        XCTAssertEqual(state.scrollOffset, 10)
+
+        harness.press(.down)
+        XCTAssertEqual(state.selectedIndex, 1)
+        XCTAssertEqual(state.scrollOffset, 1)
+
+        harness.press(.up)
+        harness.send(wheel)
+        XCTAssertEqual(state.scrollOffset, 10)
+        harness.press(.up)
+        XCTAssertEqual(state.selectedIndex, 0)
         XCTAssertEqual(state.scrollOffset, 0)
     }
 
-    /// 選択を動かすと、`ListState.scrollOffset` は選択を追いかけて戻る。
-    func testListStateSelectionScrollsBackAfterWheel() async {
-        let state = listState(itemCount: 20, visibleRows: 5)
-        let down = MouseEvent(position: Point(x: 1, y: 1), button: .none, action: .scrollDown)
-        for _ in 0..<5 { state.handle(.mouse(down)) }
-        XCTAssertEqual(state.scrollOffset, 10)
-
-        state.moveDown()
-        XCTAssertEqual(state.selectedIndex, 1)
-        XCTAssertEqual(state.scrollOffset, 1)
-    }
-
-    /// `ListState.handle(_:)` は横スクロールの `MouseEvent` を扱わず、`false` を返す。
-    func testListStateDoesNotHandleHorizontalScroll() async {
-        let state = listState(itemCount: 5, visibleRows: 5)
+    func testListDoesNotHandleHorizontalScroll() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 10, visibleRows: 5)
         for action in [MouseAction.scrollLeft, .scrollRight] {
-            let event = MouseEvent(position: .zero, button: .none, action: action)
-            XCTAssertFalse(state.handle(.mouse(event)), "\(action) は扱わないこと")
+            XCTAssertEqual(harness.send([mouse(action, at: .zero)]), [false], "\(action) は扱わないこと")
             XCTAssertEqual(state.selectedIndex, 0, "\(action) で選択が動かないこと")
             XCTAssertEqual(state.scrollOffset, 0, "\(action) で `ListState.scrollOffset` が動かないこと")
         }
@@ -142,8 +220,9 @@ final class WidgetTests: XCTestCase {
 
     /// トラックパッドで斜めに動かすと横スクロールのバイト列が混ざる。
     /// 縦のノッチ数ぶんだけ `ListState.scrollOffset` が動き、横スクロールは無視されること。
-    func testListStateIgnoresHorizontalWheelInDiagonalStream() async {
-        let state = listState(itemCount: 30, visibleRows: 5)
+    func testListIgnoresHorizontalWheelInDiagonalStream() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 30, visibleRows: 5)
 
         var parser = InputParser()
         let stream = "\u{1B}[<65;1;1M"   // 下
@@ -152,89 +231,87 @@ final class WidgetTests: XCTestCase {
             + "\u{1B}[<66;1;1M"          // 左（斜めの動きで混ざる）
             + "\u{1B}[<65;1;1M"          // 下
         let events = parser.feed(Array(stream.utf8))
-        XCTAssertEqual(events.count, 5)
 
-        var handledCount = 0
-        for event in events where state.handle(event) { handledCount += 1 }
-        XCTAssertEqual(handledCount, 3, "縦の 3 ノッチだけが処理されること")
+        XCTAssertEqual(harness.send(events), [true, false, true, false, true])
         XCTAssertEqual(state.scrollOffset, 3 * state.wheelScrollRows)
         XCTAssertEqual(state.selectedIndex, 0)
     }
 
-    func testListStateSelectsClickedItem() async {
-        let state = listState(itemCount: 10, visibleRows: 4)
-        let press = MouseEvent(position: Point(x: 3, y: 2), button: .left, action: .press)
-        XCTAssertTrue(state.handle(.mouse(press)))
+    func testListSelectsClickedItem() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 10, visibleRows: 4)
+        XCTAssertTrue(harness.click(at: Point(x: 3, y: 2)))
         XCTAssertEqual(state.selectedIndex, 2)
         XCTAssertEqual(state.scrollOffset, 0, "クリックで `ListState.scrollOffset` が動かないこと")
     }
 
-    /// `ListState.renderedRect` が原点から離れていても、その中での行の位置で項目が決まる。
-    func testListStateSelectsClickedItemInOffsetRect() async {
-        let state = ListState(itemCount: 10)
-        state.renderedRect = Rect(x: 2, y: 1, width: 5, height: 4)
-        let press = MouseEvent(position: Point(x: 2, y: 3), button: .left, action: .press)
-        XCTAssertTrue(state.handle(.mouse(press)))
+    /// `ListView` の矩形が原点から離れていても、その中での行の位置で項目が決まる。
+    func testListSelectsClickedItemInOffsetRect() async {
+        let state = ListState()
+        let harness = offsetListHarness(state)
+        XCTAssertTrue(harness.click(at: Point(x: 2, y: 3)))
         XCTAssertEqual(state.selectedIndex, 2)
     }
 
-    func testListStateSelectsClickedItemAfterWheelScroll() async {
-        let state = listState(itemCount: 20, visibleRows: 5)
-        let down = MouseEvent(position: Point(x: 1, y: 1), button: .none, action: .scrollDown)
-        for _ in 0..<3 { XCTAssertTrue(state.handle(.mouse(down))) }
+    func testListSelectsClickedItemAfterWheelScroll() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 20, visibleRows: 5)
+        harness.send(Array(repeating: mouse(.scrollDown, at: Point(x: 1, y: 1)), count: 3))
         XCTAssertEqual(state.scrollOffset, 6)
 
-        let press = MouseEvent(position: Point(x: 1, y: 1), button: .left, action: .press)
-        XCTAssertTrue(state.handle(.mouse(press)))
+        XCTAssertTrue(harness.click(at: Point(x: 1, y: 1)))
         XCTAssertEqual(state.selectedIndex, 7)
         XCTAssertEqual(state.scrollOffset, 6, "クリックで `ListState.scrollOffset` が動かないこと")
     }
 
-    func testListStateIgnoresClickOnRowWithoutItem() async {
-        let state = listState(itemCount: 2, visibleRows: 5)
-        state.select(1)
+    /// ホイールに続くクリックが描く前に届いたら、押したときに画面に出ていた項目を選ぶ。
+    func testListSelectsItemShownWhenClickArrivesBeforeRedraw() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 20, visibleRows: 5)
+        XCTAssertEqual(harness.line(3), "  3       ")
+
+        let point = Point(x: 1, y: 3)
+        XCTAssertEqual(harness.send([mouse(.scrollDown, at: point), mouse(.press, at: point, button: .left)]), [true, true])
+
+        XCTAssertEqual(state.selectedIndex, 3)
+    }
+
+    func testListIgnoresClickOnRowWithoutItem() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 2, visibleRows: 5)
+        harness.press(.down)
         for y in 2..<5 {
-            let press = MouseEvent(position: Point(x: 0, y: y), button: .left, action: .press)
-            XCTAssertFalse(state.handle(.mouse(press)), "\(y) 行目に項目はない")
+            XCTAssertFalse(harness.click(at: Point(x: 0, y: y)), "\(y) 行目に項目はない")
             XCTAssertEqual(state.selectedIndex, 1)
         }
     }
 
-    func testListStateIgnoresClickOutsideRenderedRect() async {
-        let state = ListState(itemCount: 20)
-        state.renderedRect = Rect(x: 2, y: 1, width: 5, height: 4)
-
+    func testListIgnoresClickOutsideItsRect() async {
+        let state = ListState()
+        let harness = offsetListHarness(state)
         for position in [Point(x: 1, y: 2), Point(x: 7, y: 2), Point(x: 4, y: 0), Point(x: 4, y: 5)] {
-            let press = MouseEvent(position: position, button: .left, action: .press)
-            XCTAssertFalse(state.handle(.mouse(press)), "\(position) は範囲外")
+            XCTAssertFalse(harness.click(at: position), "\(position) は範囲外")
             XCTAssertEqual(state.selectedIndex, 0)
         }
     }
 
-    func testListStateSelectsOnlyWithLeftButton() async {
-        let state = listState(itemCount: 10, visibleRows: 4)
+    func testListSelectsOnlyWithLeftButton() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 10, visibleRows: 4)
         for button in [MouseButton.middle, .right, .backward, .forward, .none] {
-            let press = MouseEvent(position: Point(x: 0, y: 2), button: button, action: .press)
-            XCTAssertFalse(state.handle(.mouse(press)), "\(button) で選択しないこと")
+            let press = mouse(.press, at: Point(x: 0, y: 2), button: button)
+            XCTAssertEqual(harness.send([press]), [false], "\(button) で選択しないこと")
             XCTAssertEqual(state.selectedIndex, 0)
         }
     }
 
-    func testListStateIgnoresReleaseAndDragAndMove() async {
-        let state = listState(itemCount: 10, visibleRows: 4)
+    func testListIgnoresReleaseAndDragAndMove() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 10, visibleRows: 4)
         for action in [MouseAction.release, .drag, .move] {
-            let event = MouseEvent(position: Point(x: 0, y: 2), button: .left, action: action)
-            XCTAssertFalse(state.handle(.mouse(event)), "\(action) は扱わないこと")
+            XCTAssertFalse(harness.click(at: Point(x: 0, y: 2), action: action), "\(action) は扱わないこと")
             XCTAssertEqual(state.selectedIndex, 0)
         }
-    }
-
-    /// 一度も描画していない状態では、どこで起きた押下も処理しない。
-    func testListStateIgnoresClickBeforeFirstRender() async {
-        let state = ListState(itemCount: 20)
-        let press = MouseEvent(position: .zero, button: .left, action: .press)
-        XCTAssertFalse(state.handle(.mouse(press)))
-        XCTAssertEqual(state.selectedIndex, 0)
     }
 
     func testListViewRendersSelectionMarker() async {
@@ -250,20 +327,29 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(render(list, width: 5, height: 2), "  b  \n> c  ")
     }
 
-    /// 描画は選択を追いかけ直さないので、ホイールで動かした `ListState.scrollOffset` が残る。
-    func testListViewKeepsWheelScrollAcrossRenders() async {
+    /// 描画は選択を追いかけ直さないので、`ListState.scroll(by:)` で動かした `ListState.scrollOffset` が残る。
+    func testListViewKeepsScrollAcrossRenders() async {
         let items = ["a", "b", "c", "d"]
         let state = ListState()
         _ = render(ListView(items: items, state: state), width: 5, height: 2)
-
-        let down = MouseEvent(position: .zero, button: .none, action: .scrollDown)
-        XCTAssertTrue(state.handle(.mouse(down)))
-        XCTAssertEqual(state.scrollOffset, 2)
+        state.scroll(by: 2)
 
         // 同じ `ListView` を使い回して描画し直してはいけない。`ListState.itemCount` への代入が起きず、`Application.draw()` のたびに `ListView` を作る使い方で `ListState.scrollOffset` が保たれるかを試せなくなる。
-        XCTAssertEqual(render(ListView(items: items, state: state), width: 5, height: 2), "  c  \n  d  ")
+        for _ in 0..<2 {
+            XCTAssertEqual(render(ListView(items: items, state: state), width: 5, height: 2), "  c  \n  d  ")
+        }
         XCTAssertEqual(state.scrollOffset, 2)
         XCTAssertEqual(state.selectedIndex, 0)
+    }
+
+    /// `ListState.scroll(by:)` で末尾を超えて動かしても、描いたときに末尾の項目より下が空かない。
+    func testListViewFillsRowsAfterScrollingPastEnd() async {
+        let items = ["a", "b", "c", "d"]
+        let state = ListState()
+        _ = render(ListView(items: items, state: state), width: 5, height: 2)
+        state.scroll(by: 100)
+        XCTAssertEqual(render(ListView(items: items, state: state), width: 5, height: 2), "  c  \n  d  ")
+        XCTAssertEqual(state.scrollOffset, 2)
     }
 
     /// 表示できる行数が変わったときは、`ListState.scrollOffset` が選択の見える位置へ戻る。
@@ -274,26 +360,9 @@ final class WidgetTests: XCTestCase {
         state.select(3)
         XCTAssertEqual(render(list, width: 5, height: 2), "  c  \n> d  ")
 
-        let up = MouseEvent(position: .zero, button: .none, action: .scrollUp)
-        XCTAssertTrue(state.handle(.mouse(up)))
-        XCTAssertEqual(state.scrollOffset, 0)
-
+        state.scroll(by: -2)
+        XCTAssertEqual(render(list, width: 5, height: 2), "  a  \n  b  ")
         XCTAssertEqual(render(list, width: 5, height: 3), "  b  \n  c  \n> d  ")
-    }
-
-    /// クリックで選ばれる項目は、その行に描かれている項目と一致する。
-    func testListViewMarksClickedRowAfterWheelScroll() async {
-        let items = ["a", "b", "c", "d"]
-        let state = ListState()
-        _ = render(ListView(items: items, state: state), width: 5, height: 2)
-
-        let down = MouseEvent(position: .zero, button: .none, action: .scrollDown)
-        XCTAssertTrue(state.handle(.mouse(down)))
-
-        let press = MouseEvent(position: Point(x: 1, y: 1), button: .left, action: .press)
-        XCTAssertTrue(state.handle(.mouse(press)))
-        XCTAssertEqual(state.selectedIndex, 3)
-        XCTAssertEqual(render(ListView(items: items, state: state), width: 5, height: 2), "  c  \n> d  ")
     }
 
     // MARK: - TextFieldState

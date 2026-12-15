@@ -63,6 +63,8 @@
 | Tab・Shift+Tab・クリック・`@FocusState` を付けたプロパティへの代入でフォーカスが移る `View` | フォーカスを受け取る `View` | 今は `TextField` と `ListView` |
 | 端末エミュレータがマウスの位置として `MouseEvent.position` で知らせる、画面上の位置を指す印 | マウスポインタ | 「マウスカーソル」「カーソル」は使わない。「カーソル」は端末エミュレータのカーソルと `TextFieldState.cursor` を指す |
 | マウスポインタの位置でいちばん手前に `Buffer` へ書き込んだ `View` と、それを内側に含む `View` | マウスポインタが上にある `View` | `InputEvent` の `.mouse` を当てるのと同じ規則で決める。`.mouse` が届いたときにこの `View` が変わっていれば、`View.onHover(perform:)` のクロージャが呼び出される |
+| `ListView` のように項目を並べて描く `View` の、項目 1 つを指すもの | `HitItem` | internal。`RenderContext.withHitItem(_:)` で決め、`HitRegion` に記録する |
+| `InputEvent` を受け取る `View` に渡す、直前の描画での矩形と、`.mouse` の位置にある項目の位置 | `RenderedPlacement` | internal。直前の描画で描かれなかった `View` には、矩形も項目の位置も渡らない |
 | `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` が `beforeRender` に渡す `View` の一覧の順 | たどった順 | Tab の順と、フォーカスを与える先を決める |
 | `View` に準拠する型の格納プロパティに `@FocusState` として付け、フォーカスを持つ `View` を表し、代入でフォーカスを移す型 | `FocusState` | 値は `FocusController` が保持するフォーカスから求める。`$` で得るのは `FocusState.Binding` |
 | `Application` が持ち、`ViewGraph` と `FocusController` と `HoverController` と `ApplicationActions` をまとめるクラス | `ApplicationContext` | internal |
@@ -76,7 +78,7 @@
 | `TextFieldState.cursor`・`ListState.scrollOffset` などを持つクラス | `ListState`・`TextFieldState` | 2 つをまとめる語は置かない |
 | 別の場所にあるプロパティの値を取得し、書き換える型 | `Binding` | |
 | `TextField` の `text:` 引数と `ListView` の `selection:` 引数に、`Binding` で渡すプロパティ。`TerminalApp` か `View` に準拠する型の、`@State` を付けたプロパティ | `Binding` で渡すプロパティ | |
-| `TextFieldState`・`ListState` が持つ、`Binding` で渡さないプロパティ | `TextFieldState.cursor`・`ListState.scrollOffset`・`ListState.renderedRect` など、それぞれの名前 | |
+| `TextFieldState`・`ListState` が持つ、`Binding` で渡さないプロパティ | `TextFieldState.cursor`・`ListState.scrollOffset` など、それぞれの名前 | |
 | `View.foregroundStyle(_: Color)`・`View.foregroundStyle(_:_:)` が決め、`RenderContext` のメソッドに `child` 引数として渡す `View` へ伝わるスタイル | 前景スタイル | Apple Developer の日本語版の訳語（`foregroundStyle(_:)`） |
 | 前景スタイルのうち、1 番目と 2 番目のスタイル | プライマリレベル・セカンダリレベル | Apple Developer の日本語版の訳語（`foregroundStyle(_:_:)`）。コードでは `HierarchicalShapeStyle.primary`・`HierarchicalShapeStyle.secondary` で指す |
 | `View.tint(_:)` が決め、`RenderContext` のメソッドに `child` 引数として渡す `View` へ伝わる色 | ティントカラー | Apple Developer の日本語版の訳語（`tint(_:)` の本文）。要約と節の名前の「色合い」は、一般の色味の意味に読まれるので使わない。決めていなければプライマリレベルの文字色 |
@@ -116,7 +118,7 @@
 |---|---|---|
 | `InputReader` が端末デバイスから受け取ったバイト列を `InputParser` が解釈したもの（`.key`・`.mouse` など）か、イベントループが端末デバイスの大きさの変化から作るもの（`.resize`）を表す型 | `InputEvent` | |
 | 画面の更新の 1 回で読んだもののうち、代入されたことを `Observation` に知らせるもの | 状態 | `@State` を付けたプロパティ、`ListState`、`TextFieldState`、`@Observable` を付けた型のプロパティ。変わると画面を更新する |
-| `TerminalApp` に準拠する型が `InputEvent` を受け取るメソッド | `TerminalApp.handle(_:)` | `ListState.handle(_:)`・`TextFieldState.handle(_: InputEvent)` は別の宣言。受け取るのは、どの `View` も処理しなかった `InputEvent` だけ |
+| `TerminalApp` に準拠する型が `InputEvent` を受け取るメソッド | `TerminalApp.handle(_:)` | `TextFieldState.handle(_: InputEvent)` は別の宣言。受け取るのは、どの `View` も処理しなかった `InputEvent` だけ |
 
 ## イベントループと `TerminalApp`
 
