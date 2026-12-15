@@ -14,7 +14,7 @@ private final class PlacementLog {
         let item: Int?
     }
 
-    /// 記録したもの。受け取った順に並ぶ。
+    /// 受け取った順に並べた記録。
     var entries: [Entry] = []
 }
 

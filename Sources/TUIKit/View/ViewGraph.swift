@@ -65,7 +65,9 @@ struct HitRegion {
     let path: ViewPath
     /// ``View`` が ``Buffer`` へ書き込んだ矩形。
     let rect: Rect
-    /// 書き込んだ矩形が属する項目。項目に属さなければ `nil`。
+    /// 書き込んだ矩形が属する項目。
+    ///
+    /// 項目に属さなければ `nil`。
     let item: HitItem?
 }
 
@@ -111,7 +113,9 @@ final class ViewGraph {
     /// 最後の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで描画された ``TextField`` が示した、端末エミュレータのカーソルの位置。`ViewNode.id` ごとに持つ。
     private(set) var cursorPoints: [Int: Point] = [:]
 
-    /// 最後の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで、``View/render(into:rect:context:)`` の `rect` 引数に渡した、空でない矩形。`ViewNode.id` ごとに持つ。
+    /// 最後の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで、``View/render(into:rect:context:)`` の `rect` 引数に渡した、空でない矩形。
+    ///
+    /// `ViewNode.id` ごとに持つ。
     private(set) var renderedRects: [Int: Rect] = [:]
 
     /// 保持している `ViewNode` の数。

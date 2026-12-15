@@ -500,9 +500,13 @@ struct FocusTarget {
 
 /// ``InputEvent`` を受け取る ``View`` の、直前の描画での矩形と、`.mouse` の位置にある項目の位置。
 struct RenderedPlacement {
-    /// ``View/render(into:rect:context:)`` の `rect` 引数に渡された矩形。直前の描画で描かれていなければ `nil`。
+    /// ``View/render(into:rect:context:)`` の `rect` 引数に渡された矩形。
+    ///
+    /// 直前の描画で描かれていなければ `nil`。
     let rect: Rect?
-    /// `.mouse` の位置にある、`RenderContext.withHitItem(_:)` で決めた項目の位置。`.mouse` でないか、その位置に項目が無ければ `nil`。
+    /// `.mouse` の位置にある、`RenderContext.withHitItem(_:)` で決めた項目の位置。
+    ///
+    /// `.mouse` でないか、その位置に項目が無ければ `nil`。
     let item: Int?
 }
 

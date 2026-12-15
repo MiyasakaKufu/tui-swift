@@ -114,7 +114,9 @@ public struct RenderContext {
     /// この ``RenderContext`` を受け取る ``View`` を内側に含む ``View`` のどれにも、``View/disabled(_:)`` に `true` を渡していなければ `true`。
     var isEnabled = true
 
-    /// この ``RenderContext`` を受け取る ``View`` が描く項目。この ``View`` を内側に含む ``View`` のどれも `RenderContext.withHitItem(_:)` で項目を決めていなければ `nil`。
+    /// この ``RenderContext`` を受け取る ``View`` が描く項目。
+    ///
+    /// この ``View`` を内側に含む ``View`` のどれも `RenderContext.withHitItem(_:)` で項目を決めていなければ `nil`。
     var hitItem: HitItem?
 
     /// ``View`` のメソッドを直接呼び出すときに渡す ``RenderContext`` を作る。

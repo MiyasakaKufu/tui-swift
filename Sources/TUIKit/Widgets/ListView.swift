@@ -19,9 +19,13 @@ public final class ListState {
         return min(max(0, raw), itemCount - 1)
     }
 
-    /// 直前の描画で使った矩形の行数。まだ描画していなければ `nil`。
+    /// 直前の描画で使った矩形の行数。
+    ///
+    /// まだ描画していなければ `nil`。
     private var renderedRows: Int?
-    /// ``ListState/scrollOffset`` を最後に合わせた選択位置。合わせ直す必要があれば `nil`。
+    /// ``ListState/scrollOffset`` を最後に合わせた選択位置。
+    ///
+    /// 合わせ直す必要があれば `nil`。
     private var followedSelection: Int?
     /// 表示の先頭にある項目の位置。
     ///
