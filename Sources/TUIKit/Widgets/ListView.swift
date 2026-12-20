@@ -25,11 +25,12 @@ public final class ListState {
     @ObservationIgnored private var drawnRect: () -> Rect? = { nil }
     /// ``ListState/scrollOffset`` を最後に選択へ合わせたときの、選択位置と一度に表示できた行数。
     ///
-    /// 合わせ直す必要があれば `nil`。
+    /// まだ一度も合わせていないか、``ListView`` が描かれていない間に、選択を動かす操作をしたか項目の総数が変わったら `nil`。
     private var followed: (selection: Int, rows: Int)?
     /// 表示の先頭にある項目の位置。
     ///
     /// - Note: ``ListState/select(_:)`` などで選択を動かすと、直前の描画の行数で、選択している項目が見える位置へ動く。まだ描画していないか、直前の描画で描かれなかったら、次に描かれたときに動く。
+    /// - Invariant: 項目があれば項目の範囲に収まり、項目が無ければ 0。
     public private(set) var scrollOffset: Int = 0
     /// ホイール 1 回で動かす行数。
     public var wheelScrollRows: Int = 2
@@ -40,6 +41,7 @@ public final class ListState {
             // 同じ値の代入で表示位置を選択へ戻してはいけない。
             // `ListView` は `Application.draw()` のたびに作られ、同じ項目数が入り直すので、ホイールで動かした表示位置が次の `Application.draw()` で消える。
             guard itemCount != oldValue else { return }
+            scrollOffset = clampedScrollOffset(scrollOffset, visibleRows: drawnRows ?? 1)
             followSelection()
         }
     }

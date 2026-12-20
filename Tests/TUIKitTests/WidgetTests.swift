@@ -502,7 +502,6 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(state.scrollOffset, 50)
     }
 
-    /// 表示できる行数が変わったときは、`ListState.scrollOffset` が選択の見える位置へ戻る。
     func testScrollOffsetReadAfterListIsUpToDateInDrawThatChangesItemCount() async {
         let state = ListState()
         var itemCount = 100
@@ -546,6 +545,38 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(harness.line(0), "> 0       ")
     }
 
+    func testScrollOffsetReadBeforeListReappearsWithFewerItemsIsWithinItems() async {
+        let state = ListState()
+        var itemCount = 100
+        var hidesList = false
+        var offsetsRead: [Int] = []
+        let harness = FocusHarness(size: Size(width: 10, height: 5)) {
+            let list = ListView(items: (0..<itemCount).map(String.init), state: state)
+            offsetsRead.append(state.scrollOffset)
+            return VStack(spacing: 0) {
+                if hidesList {
+                    Text("x").frame(height: 5)
+                }
+                list.frame(height: 5)
+            }
+        }
+        state.scroll(by: 90)
+        hidesList = true
+        harness.draw()
+        XCTAssertEqual(state.scrollOffset, 90)
+
+        itemCount = 5
+        hidesList = false
+        offsetsRead = []
+        harness.draw()
+
+        XCTAssertFalse(offsetsRead.isEmpty)
+        XCTAssertTrue(offsetsRead.allSatisfy { $0 < itemCount }, "\(offsetsRead)")
+        XCTAssertEqual(state.scrollOffset, 0)
+        XCTAssertEqual(harness.line(0), "> 0       ")
+    }
+
+    /// 表示できる行数が変わったときは、`ListState.scrollOffset` が選択の見える位置へ戻る。
     func testListViewScrollsToSelectionWhenHeightChanges() async {
         let items = ["a", "b", "c", "d"]
         let state = ListState()
