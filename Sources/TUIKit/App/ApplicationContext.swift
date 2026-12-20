@@ -69,32 +69,32 @@ final class ApplicationContext {
         }
     }
 
-    /// `event` を、直前の描画で ``View`` に渡した矩形とともに `FocusController.deliver(_: KeyEvent, renderedRects: [Int: Rect])` へ渡す。
+    /// `event` を `FocusController.deliver(_:)` へ渡す。
     ///
     /// - Parameters:
     ///   - event: 渡す `KeyEvent`。
-    /// - Returns: `FocusController.deliver(_: KeyEvent, renderedRects: [Int: Rect])` の戻り値。
+    /// - Returns: `FocusController.deliver(_:)` の戻り値。
     func deliver(_ event: KeyEvent) -> EventResult? {
-        focus.deliver(event, renderedRects: graph.renderedRects)
+        focus.deliver(event)
     }
 
-    /// `.paste` を、直前の描画で ``View`` に渡した矩形とともに `FocusController.deliverPaste(_:renderedRects:)` へ渡す。
+    /// `.paste` を `FocusController.deliverPaste(_:)` へ渡す。
     ///
     /// - Parameters:
     ///   - event: 渡す `.paste`。
-    /// - Returns: `FocusController.deliverPaste(_:renderedRects:)` の戻り値。
+    /// - Returns: `FocusController.deliverPaste(_:)` の戻り値。
     func deliverPaste(_ event: InputEvent) -> Bool {
-        focus.deliverPaste(event, renderedRects: graph.renderedRects)
+        focus.deliverPaste(event)
     }
 
-    /// `event` の位置でマウスポインタが上にある ``View`` を `HoverController.movePointer(to:hitRegions:)` で決め直してから、`event` を、直前の描画で ``Buffer`` へ書き込んだ ``View`` の矩形と ``View`` に渡した矩形とともに `FocusController.deliver(_:hitRegions:renderedRects:)` へ渡す。
+    /// `event` の位置でマウスポインタが上にある ``View`` を `HoverController.movePointer(to:hitRegions:)` で決め直してから、`event` を、直前の描画で ``Buffer`` へ書き込んだ ``View`` の矩形とともに `FocusController.deliver(_:hitRegions:)` へ渡す。
     ///
     /// - Parameters:
     ///   - event: 渡す `MouseEvent`。
-    /// - Returns: `FocusController.deliver(_:hitRegions:renderedRects:)` の戻り値。
+    /// - Returns: `FocusController.deliver(_:hitRegions:)` の戻り値。
     func deliver(_ event: MouseEvent) -> Bool {
         hover.movePointer(to: event.position, hitRegions: graph.hitRegions)
-        return focus.deliver(event, hitRegions: graph.hitRegions, renderedRects: graph.renderedRects)
+        return focus.deliver(event, hitRegions: graph.hitRegions)
     }
 }
 
@@ -257,12 +257,10 @@ final class FocusController: FocusProviding {
     ///
     /// - Parameters:
     ///   - event: 渡す `KeyEvent`。
-    ///   - renderedRects: 直前の描画で ``View/render(into:rect:context:)`` の `rect` 引数に渡した矩形。`ViewNode.id` ごとに持つ。
     /// - Returns: どれかが処理したら `.handled`。`FocusController.stopsDelivering` が `true` を返して途中で戻ったら `.ignored`。どれも処理しなければ `nil`。
-    func deliver(_ event: KeyEvent, renderedRects: [Int: Rect]) -> EventResult? {
+    func deliver(_ event: KeyEvent) -> EventResult? {
         if let target = focusedTarget {
-            let placement = RenderedPlacement(rect: renderedRects[target.nodeID], item: nil)
-            if target.handle(.key(event), placement) { return .handled }
+            if target.handle(.key(event), nil) { return .handled }
 
             let handlers = index.keyPressHandlers
                 .filter { $0.acceptsInput && $0.path.contains(target.path) && $0.accepts(event) }
@@ -283,11 +281,9 @@ final class FocusController: FocusProviding {
     ///
     /// - Parameters:
     ///   - event: 渡す `.paste`。
-    ///   - renderedRects: 直前の描画で ``View/render(into:rect:context:)`` の `rect` 引数に渡した矩形。`ViewNode.id` ごとに持つ。
     /// - Returns: フォーカスを持つ ``View`` が処理したら `true`。
-    func deliverPaste(_ event: InputEvent, renderedRects: [Int: Rect]) -> Bool {
-        guard let target = focusedTarget else { return false }
-        return target.handle(event, RenderedPlacement(rect: renderedRects[target.nodeID], item: nil))
+    func deliverPaste(_ event: InputEvent) -> Bool {
+        focusedTarget?.handle(event, nil) ?? false
     }
 
     /// `event` を、その位置でいちばん手前に ``Buffer`` へ書き込んだ ``View`` か、それを内側に含む ``View`` のうち、最も内側にあるフォーカスを受け取る ``View`` へ渡す。
@@ -295,11 +291,10 @@ final class FocusController: FocusProviding {
     /// - Parameters:
     ///   - event: 渡す `MouseEvent`。
     ///   - hitRegions: 直前の描画で ``View`` が ``Buffer`` へ書き込んだ矩形。書き込んだ順に並ぶ。
-    ///   - renderedRects: 直前の描画で ``View/render(into:rect:context:)`` の `rect` 引数に渡した矩形。`ViewNode.id` ごとに持つ。
     /// - Returns: 渡した ``View`` が処理したら `true`。渡す先が無ければ `false`。
     /// - Postcondition: `event` がボタンの押下で、渡す先があれば、渡す前にフォーカスをそこへ移している。
     /// - Postcondition: その位置でいちばん手前に書き込んだ ``View`` が `FocusIndex.acceptsInput(at:)` で `false` になるなら、どの ``View`` にも渡さず、その下に書き込んだ ``View`` にも渡さず、フォーカスも変えない。
-    func deliver(_ event: MouseEvent, hitRegions: [HitRegion], renderedRects: [Int: Rect]) -> Bool {
+    func deliver(_ event: MouseEvent, hitRegions: [HitRegion]) -> Bool {
         guard let region = hitRegions.last(where: { $0.rect.contains(event.position) }),
               index.acceptsInput(at: region.path),
               let target = index.targets
@@ -313,7 +308,7 @@ final class FocusController: FocusProviding {
         }
         // `region.item` の位置をそのまま渡したくなるが、項目の中に置いた別の `View` が受け取ると、外側の `View` の項目の位置を自分の項目の位置として扱ってしまう。
         let item = region.item.flatMap { $0.owner == target.path ? $0.index : nil }
-        return target.handle(.mouse(event), RenderedPlacement(rect: renderedRects[target.nodeID], item: item))
+        return target.handle(.mouse(event), item)
     }
 
     /// フォーカスを持ち、`FocusTarget.acceptsInput` が `true` の ``View`` の `FocusTarget`。
@@ -411,7 +406,7 @@ struct FocusIndex {
                     nodeID: node.id,
                     path: node.path,
                     acceptsInput: acceptsInput,
-                    handle: { focusable.handleFocusedEvent($0, placement: $1) }
+                    handle: { focusable.handleFocusedEvent($0, item: $1) }
                 ))
             }
             if let focused = view as? any FocusBindingView, let storage = focused.focusStorage {
@@ -494,20 +489,10 @@ struct FocusTarget {
     let path: ViewPath
     /// ``View/disabled(_:)`` に `true` を渡した ``View`` の内側にも、``View/sheet(isPresented:content:)`` の `content:` の後ろにも無ければ `true`。
     let acceptsInput: Bool
-    /// ``InputEvent`` と、直前の描画での ``View`` の `RenderedPlacement` を受け取り、処理したら `true` を返すクロージャ。
-    let handle: @MainActor (InputEvent, RenderedPlacement) -> Bool
-}
-
-/// ``InputEvent`` を受け取る ``View`` の、直前の描画での矩形と、`.mouse` の位置にある項目の位置。
-struct RenderedPlacement {
-    /// ``View/render(into:rect:context:)`` の `rect` 引数に渡された矩形。
+    /// ``InputEvent`` と、`.mouse` の位置にあるこの ``View`` の項目の位置を受け取り、処理したら `true` を返すクロージャ。
     ///
-    /// 直前の描画で描かれていなければ `nil`。
-    let rect: Rect?
-    /// `.mouse` の位置にある、`RenderContext.withHitItem(_:)` で決めた項目の位置。
-    ///
-    /// `.mouse` でないか、その位置に項目が無ければ `nil`。
-    let item: Int?
+    /// `.mouse` でないか、その位置にこの ``View`` の項目が無ければ、項目の位置に `nil` を渡す。
+    let handle: @MainActor (InputEvent, Int?) -> Bool
 }
 
 /// ``View/onKeyPress(_:action:)`` 1 つ分。
@@ -554,9 +539,9 @@ protocol FocusableView {
     ///
     /// - Parameters:
     ///   - event: 受け取る ``InputEvent``。
-    ///   - placement: 直前の描画でのこの ``View`` の矩形と、`.mouse` の位置にある項目の位置。
+    ///   - item: `.mouse` の位置にある、この ``View`` が `RenderContext.withHitItem(_:)` で決めた項目の位置。`.mouse` でないか、その位置にこの ``View`` の項目が無ければ `nil`。
     /// - Returns: 処理したら `true`。
-    func handleFocusedEvent(_ event: InputEvent, placement: RenderedPlacement) -> Bool
+    func handleFocusedEvent(_ event: InputEvent, item: Int?) -> Bool
 }
 
 extension TextField: FocusableView {
@@ -564,9 +549,9 @@ extension TextField: FocusableView {
     ///
     /// - Parameters:
     ///   - event: 受け取る ``InputEvent``。
-    ///   - placement: 直前の描画でのこの ``TextField`` の矩形と、`.mouse` の位置にある項目の位置。使わない。
+    ///   - item: 項目の位置。``TextField`` は項目を持たないので使わない。
     /// - Returns: ``TextFieldState/handle(_:)`` の戻り値。
-    func handleFocusedEvent(_ event: InputEvent, placement: RenderedPlacement) -> Bool {
+    func handleFocusedEvent(_ event: InputEvent, item: Int?) -> Bool {
         state.handle(event)
     }
 }

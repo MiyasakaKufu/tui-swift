@@ -1,16 +1,14 @@
 import XCTest
 @testable import TUIKit
 
-/// `InputEvent` とともに受け取った `RenderedPlacement` を、`View` の名前とともに記録するクラス。
+/// `InputEvent` とともに受け取った項目の位置を、`View` の名前とともに記録するクラス。
 @MainActor
-private final class PlacementLog {
+private final class HitItemLog {
     /// 記録した 1 件。
     struct Entry: Equatable {
         /// 受け取った `View` の名前。
         let name: String
-        /// 受け取った `RenderedPlacement.rect`。
-        let rect: Rect?
-        /// 受け取った `RenderedPlacement.item`。
+        /// 受け取った項目の位置。
         let item: Int?
     }
 
@@ -18,15 +16,15 @@ private final class PlacementLog {
     var entries: [Entry] = []
 }
 
-/// `rows` の `View` を 1 行に 1 つずつ並べ、受け取った `RenderedPlacement` を記録する `View`。
+/// `rows` の `View` を 1 行に 1 つずつ並べ、受け取った項目の位置を記録する `View`。
 private struct Rows: PrimitiveView, FocusableView {
     let name: String
-    let log: PlacementLog
+    let log: HitItemLog
     /// 並べる `View` を項目にするなら `true`。
     let marksItems: Bool
     let rows: ViewList
 
-    init(_ name: String, log: PlacementLog, marksItems: Bool = true, @ViewBuilder rows: () -> ViewList) {
+    init(_ name: String, log: HitItemLog, marksItems: Bool = true, @ViewBuilder rows: () -> ViewList) {
         self.name = name
         self.log = log
         self.marksItems = marksItems
@@ -47,17 +45,17 @@ private struct Rows: PrimitiveView, FocusableView {
         for row in rows { visitor.visit(row, slot: 0) }
     }
 
-    func handleFocusedEvent(_ event: InputEvent, placement: RenderedPlacement) -> Bool {
-        log.entries.append(PlacementLog.Entry(name: name, rect: placement.rect, item: placement.item))
+    func handleFocusedEvent(_ event: InputEvent, item: Int?) -> Bool {
+        log.entries.append(HitItemLog.Entry(name: name, item: item))
         return true
     }
 }
 
 @MainActor
-final class RenderedPlacementTests: XCTestCase {
+final class HitItemTests: XCTestCase {
 
     func testItemIsFoundThroughViewInsideItem() async {
-        let log = PlacementLog()
+        let log = HitItemLog()
         let harness = FocusHarness(size: Size(width: 5, height: 2)) {
             Rows("outer", log: log) {
                 Text("a")
@@ -67,12 +65,11 @@ final class RenderedPlacementTests: XCTestCase {
 
         harness.click(at: Point(x: 0, y: 1))
 
-        let bounds = Rect(x: 0, y: 0, width: 5, height: 2)
-        XCTAssertEqual(log.entries, [PlacementLog.Entry(name: "outer", rect: bounds, item: 1)])
+        XCTAssertEqual(log.entries, [HitItemLog.Entry(name: "outer", item: 1)])
     }
 
     func testViewInsideItemDoesNotReceiveItemOfOuterView() async {
-        let log = PlacementLog()
+        let log = HitItemLog()
         let harness = FocusHarness(size: Size(width: 5, height: 2)) {
             Rows("outer", log: log) {
                 Text("a")
@@ -82,12 +79,11 @@ final class RenderedPlacementTests: XCTestCase {
 
         harness.click(at: Point(x: 0, y: 1))
 
-        let row = Rect(x: 0, y: 1, width: 5, height: 1)
-        XCTAssertEqual(log.entries, [PlacementLog.Entry(name: "inner", rect: row, item: nil)])
+        XCTAssertEqual(log.entries, [HitItemLog.Entry(name: "inner", item: nil)])
     }
 
-    func testKeyAndPasteCarryRectWithoutItem() async {
-        let log = PlacementLog()
+    func testKeyAndPasteCarryNoItem() async {
+        let log = HitItemLog()
         let harness = FocusHarness(size: Size(width: 5, height: 1)) {
             Rows("outer", log: log) { Text("a") }
         }
@@ -95,26 +91,7 @@ final class RenderedPlacementTests: XCTestCase {
         harness.press(.down)
         harness.paste("x")
 
-        let entry = PlacementLog.Entry(name: "outer", rect: Rect(x: 0, y: 0, width: 5, height: 1), item: nil)
+        let entry = HitItemLog.Entry(name: "outer", item: nil)
         XCTAssertEqual(log.entries, [entry, entry])
-    }
-
-    func testViewNotDrawnReceivesKeyWithoutRect() async {
-        let log = PlacementLog()
-        var hidesRows = false
-        let harness = FocusHarness(size: Size(width: 5, height: 2)) {
-            VStack(spacing: 0) {
-                if hidesRows {
-                    Text("x").frame(height: 2)
-                }
-                Rows("outer", log: log) { Text("a") }
-            }
-        }
-        hidesRows = true
-        harness.draw()
-
-        harness.press(.down)
-
-        XCTAssertEqual(log.entries, [PlacementLog.Entry(name: "outer", rect: nil, item: nil)])
     }
 }

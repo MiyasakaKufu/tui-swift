@@ -79,6 +79,34 @@ struct HitItem: Equatable {
     let index: Int
 }
 
+/// ``View`` が ``View/render(into:rect:context:)`` の中で記録した矩形を、次の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しまで保持するクラス。
+@MainActor
+final class DrawnRects {
+    /// 記録した矩形。
+    ///
+    /// `DrawnRects.record(_:)` の呼び出しごとに振る番号ごとに持つ。
+    private var rects: [Int: Rect] = [:]
+    /// 次の `DrawnRects.record(_:)` の呼び出しに振る番号。
+    private var nextID = 0
+
+    /// 矩形を記録し、記録した矩形を読むクロージャを返す。
+    ///
+    /// - Parameters:
+    ///   - rect: 記録する矩形。
+    /// - Returns: `rect` を返すクロージャ。`DrawnRects.removeAll()` を呼び出した後は `nil` を返す。
+    func record(_ rect: Rect) -> () -> Rect? {
+        let id = nextID
+        nextID += 1
+        rects[id] = rect
+        return { self.rects[id] }
+    }
+
+    /// 記録した矩形をすべて捨てる。
+    func removeAll() {
+        rects = [:]
+    }
+}
+
 /// `ViewNode` を、`ViewPath` ごとに `Application.draw()` をまたいで保持するもの。
 ///
 /// `Application.draw()` の 1 回分は `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` で描く。その呼び出しで辿られた `ViewPath` の `ViewNode` は次の呼び出しへ持ち越し、辿られなかった `ViewNode` は、持っている ``State`` の記憶域ごと捨てる。
@@ -113,10 +141,9 @@ final class ViewGraph {
     /// 最後の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで描画された ``TextField`` が示した、端末エミュレータのカーソルの位置。`ViewNode.id` ごとに持つ。
     private(set) var cursorPoints: [Int: Point] = [:]
 
-    /// 最後の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで、``View/render(into:rect:context:)`` の `rect` 引数に渡した、空でない矩形。
-    ///
-    /// `ViewNode.id` ごとに持つ。
-    private(set) var renderedRects: [Int: Rect] = [:]
+    // `ViewGraph.cursorPoints` と同じように `ViewGraph` のプロパティに矩形を直接持たせたくなるが、その矩形を読むクロージャは `ViewGraph` を捕捉する。クロージャを持つ `ListState` を `@State` を付けたプロパティに置くと、`ViewGraph` が持つ `State` の記憶域から `ViewGraph` への循環参照になる。弱参照で捕捉すると、`RenderContext.init(screen:ambiguousWidth:)` で作った `RenderContext` を渡して描いた後、`RenderContext` とともに `ViewGraph` が解放され、矩形を読めなくなる。
+    /// ``View`` が `RenderContext.recordDrawnRect(_:)` に渡した矩形を保持する `DrawnRects`。
+    let drawnRects = DrawnRects()
 
     /// 保持している `ViewNode` の数。
     var nodeCount: Int { nodes.count }
@@ -169,16 +196,6 @@ final class ViewGraph {
     func recordHitRegion(_ rect: Rect, path: ViewPath, item: HitItem?) {
         guard !rect.isEmpty else { return }
         hitRegions.append(HitRegion(path: path, rect: rect, item: item))
-    }
-
-    /// ``View/render(into:rect:context:)`` の `rect` 引数に渡す矩形を記録する。
-    ///
-    /// - Parameters:
-    ///   - rect: 渡す矩形。空なら記録しない。
-    ///   - node: ``View/render(into:rect:context:)`` を呼び出される ``View`` の `ViewNode`。
-    func recordRenderedRect(_ rect: Rect, of node: ViewNode) {
-        guard !rect.isEmpty else { return }
-        renderedRects[node.id] = rect
     }
 
     /// 描画された ``TextField`` が示した、端末エミュレータのカーソルの位置を記録する。
@@ -255,7 +272,7 @@ final class ViewGraph {
         visitedViews = []
         hitRegions = []
         cursorPoints = [:]
-        renderedRects = [:]
+        drawnRects.removeAll()
 
         let context = RenderContext(
             node: rootNode,
@@ -263,7 +280,6 @@ final class ViewGraph {
             screen: bounds,
             ambiguousWidth: ambiguousWidth
         )
-        recordRenderedRect(bounds, of: rootNode)
         view.render(into: &buffer, rect: bounds, context: context)
 
         nodes = nodes.filter { $0.value.lastVisitedFrame == frame }

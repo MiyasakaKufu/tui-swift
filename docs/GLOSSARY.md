@@ -63,8 +63,8 @@
 | Tab・Shift+Tab・クリック・`@FocusState` を付けたプロパティへの代入でフォーカスが移る `View` | フォーカスを受け取る `View` | 今は `TextField` と `ListView` |
 | 端末エミュレータがマウスの位置として `MouseEvent.position` で知らせる、画面上の位置を指す印 | マウスポインタ | 「マウスカーソル」「カーソル」は使わない。「カーソル」は端末エミュレータのカーソルと `TextFieldState.cursor` を指す |
 | マウスポインタの位置でいちばん手前に `Buffer` へ書き込んだ `View` と、それを内側に含む `View` | マウスポインタが上にある `View` | `InputEvent` の `.mouse` を当てるのと同じ規則で決める。`.mouse` が届いたときにこの `View` が変わっていれば、`View.onHover(perform:)` のクロージャが呼び出される |
-| `ListView` のように項目を並べて描く `View` の、項目 1 つを指すもの | `HitItem` | internal。`RenderContext.withHitItem(_:)` で決め、`HitRegion` に記録する |
-| `InputEvent` を受け取る `View` に渡す、直前の描画での矩形と、`.mouse` の位置にある項目の位置 | `RenderedPlacement` | internal。直前の描画で描かれなかった `View` には、矩形も項目の位置も渡らない |
+| `ListView` のように項目を並べて描く `View` の、項目 1 つを指すもの | `HitItem` | internal。`RenderContext.withHitItem(_:)` で決め、`HitRegion` に記録する。`.mouse` を受け取る `View` には、その位置にある自分の項目の位置だけが渡る |
+| `View` が `View.render(into:rect:context:)` の中で記録した矩形を、次の画面の更新まで保持するクラス | `DrawnRects` | internal。`RenderContext.recordDrawnRect(_:)` で記録する。`ListState` が、一度に表示できる行数を知るために読む |
 | `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` が `beforeRender` に渡す `View` の一覧の順 | たどった順 | Tab の順と、フォーカスを与える先を決める |
 | `View` に準拠する型の格納プロパティに `@FocusState` として付け、フォーカスを持つ `View` を表し、代入でフォーカスを移す型 | `FocusState` | 値は `FocusController` が保持するフォーカスから求める。`$` で得るのは `FocusState.Binding` |
 | `Application` が持ち、`ViewGraph` と `FocusController` と `HoverController` と `ApplicationActions` をまとめるクラス | `ApplicationContext` | internal |

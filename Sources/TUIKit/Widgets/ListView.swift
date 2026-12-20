@@ -19,17 +19,17 @@ public final class ListState {
         return min(max(0, raw), itemCount - 1)
     }
 
-    /// 直前の描画で使った矩形の行数。
+    /// 直前の描画で、この ``ListState`` を渡した ``ListView`` が描いた矩形を返すクロージャ。
     ///
-    /// まだ描画していなければ `nil`。
-    private var renderedRows: Int?
-    /// ``ListState/scrollOffset`` を最後に合わせた選択位置。
+    /// まだ描画していないか、直前の描画でその ``ListView`` が描かれなかったら、`nil` を返す。
+    @ObservationIgnored private var drawnRect: () -> Rect? = { nil }
+    /// ``ListState/scrollOffset`` を最後に選択へ合わせたときの、選択位置と一度に表示できた行数。
     ///
     /// 合わせ直す必要があれば `nil`。
-    private var followedSelection: Int?
+    private var followed: (selection: Int, rows: Int)?
     /// 表示の先頭にある項目の位置。
     ///
-    /// - Note: ``ListState/select(_:)`` などで選択を動かすと、直前の描画の行数で、選択している項目が見える位置へ動く。まだ描画していなければ、最初の描画で動く。
+    /// - Note: ``ListState/select(_:)`` などで選択を動かすと、直前の描画の行数で、選択している項目が見える位置へ動く。まだ描画していないか、直前の描画で描かれなかったら、次に描かれたときに動く。
     public private(set) var scrollOffset: Int = 0
     /// ホイール 1 回で動かす行数。
     public var wheelScrollRows: Int = 2
@@ -40,7 +40,7 @@ public final class ListState {
             // 同じ値の代入で表示位置を選択へ戻してはいけない。
             // `ListView` は `Application.draw()` のたびに作られ、同じ項目数が入り直すので、ホイールで動かした表示位置が次の `Application.draw()` で消える。
             guard itemCount != oldValue else { return }
-            followedSelection = nil
+            followSelection()
         }
     }
 
@@ -102,6 +102,24 @@ public final class ListState {
         followSelection()
     }
 
+    /// 選択をページ単位で上へ動かす。
+    ///
+    /// - Parameters:
+    ///   - pages: 動かすページ数。
+    /// - Note: 1 ページは、直前の描画で一度に表示できた行数。まだ描画していないか、直前の描画で描かれなかったら 1 行。
+    public func moveUp(byPages pages: Int) {
+        moveUp(by: pages * (drawnRows ?? 1))
+    }
+
+    /// 選択をページ単位で下へ動かす。
+    ///
+    /// - Parameters:
+    ///   - pages: 動かすページ数。
+    /// - Note: 1 ページは、直前の描画で一度に表示できた行数。まだ描画していないか、直前の描画で描かれなかったら 1 行。
+    public func moveDown(byPages pages: Int) {
+        moveDown(by: pages * (drawnRows ?? 1))
+    }
+
     /// 先頭の項目を選択する。
     public func moveToStart() {
         setSelection(0)
@@ -118,38 +136,60 @@ public final class ListState {
     ///
     /// - Parameters:
     ///   - amount: 動かす行数。正で下、負で上。末尾の項目より下に空いた行を作らない範囲へ丸められる。
-    /// - Note: 表示できる行数は描画で決まるので、まだ描画していなければ動かさない。
+    /// - Note: 表示できる行数は描画で決まるので、まだ描画していないか、直前の描画で描かれなかったら動かさない。
     public func scroll(by amount: Int) {
-        guard let renderedRows else { return }
-        if followedSelection != selectedIndex {
-            followSelection()
-        }
-        scrollOffset = clampedScrollOffset(scrollOffset + amount, visibleRows: renderedRows)
+        guard let drawnRows else { return }
+        settleScrollOffset(visibleRows: drawnRows)
+        scrollOffset = clampedScrollOffset(scrollOffset + amount, visibleRows: drawnRows)
     }
 
-    /// `visibleRows` 行に並べる描画のために、表示位置を決める。
+    /// 直前の描画で一度に表示できた行数。
+    ///
+    /// まだ描画していないか、直前の描画で描かれなかったら `nil`。
+    private var drawnRows: Int? {
+        drawnRect()?.height
+    }
+
+    /// 一度に表示できる行数を読む先を、`rect` が返す矩形へ向ける。
+    ///
+    /// - Parameters:
+    ///   - rect: 直前の描画で、この ``ListState`` を渡した ``ListView`` が描いた矩形を返すクロージャ。
+    func bindDrawnRect(_ rect: @escaping () -> Rect?) {
+        drawnRect = rect
+    }
+
+    /// 表示位置を、`visibleRows` 行に並べるときの位置に合わせる。
     ///
     /// - Parameters:
     ///   - visibleRows: 一度に表示できる行数。
     /// - Postcondition: ``ListState/scrollOffset`` は、末尾の項目より下に空いた行を作らない値になる。表示位置を最後に選択へ合わせてから、選択位置か項目の総数か `visibleRows` が変わっていれば、選択している項目が見える値になる。選択位置は書き換えない。
     func settleScrollOffset(visibleRows: Int) {
-        let rowsChanged = renderedRows != visibleRows
-        renderedRows = visibleRows
-        if rowsChanged || followedSelection != selectedIndex {
-            followSelection()
+        if followed?.selection != selectedIndex || followed?.rows != visibleRows {
+            followSelection(visibleRows: visibleRows)
         }
         scrollOffset = clampedScrollOffset(scrollOffset, visibleRows: visibleRows)
     }
 
+    /// 直前の描画の行数で、選択している項目が見える位置まで表示位置を動かす。
+    ///
+    /// - Postcondition: まだ描画していないか、直前の描画で描かれなかったら、表示位置を変えず、次の `ListState.settleScrollOffset(visibleRows:)` の呼び出しで選択へ合わせ直す。
+    private func followSelection() {
+        guard let drawnRows else {
+            followed = nil
+            return
+        }
+        followSelection(visibleRows: drawnRows)
+    }
+
     /// 選択している項目が見える位置まで、表示位置を動かす。
     ///
-    /// - Postcondition: まだ描画していなければ、何も変えない。
-    private func followSelection() {
-        guard let renderedRows else { return }
+    /// - Parameters:
+    ///   - visibleRows: 一度に表示できる行数。
+    private func followSelection(visibleRows: Int) {
         let selection = selectedIndex
-        let offset = min(max(scrollOffset, selection - renderedRows + 1), selection)
-        scrollOffset = clampedScrollOffset(offset, visibleRows: renderedRows)
-        followedSelection = selection
+        let offset = min(max(scrollOffset, selection - visibleRows + 1), selection)
+        scrollOffset = clampedScrollOffset(offset, visibleRows: visibleRows)
+        followed = (selection, visibleRows)
     }
 
     /// `offset` を、末尾の項目より下に空いた行を作らない範囲へ丸めて返す。
@@ -166,6 +206,8 @@ public final class ListState {
 /// 選択可能なリスト。
 ///
 /// この ``View`` を内側に含む ``View``で決めた色で描く。行の文字はプライマリレベルの色、背景は ``View/background(_:)`` で塗った色。選択行は、ティントカラーを文字色にして反転した ``Style`` で描く。
+///
+/// フォーカスを持つ間は、↑・↓・k・j・PageUp・PageDown・Home・End で選択を動かす。この ``View`` の上で起きた縦方向のホイールは表示位置を ``ListState/wheelScrollRows`` 行動かし、左ボタンの押下はその位置の項目を選択する。
 public struct ListView: PrimitiveView {
     /// 各行に表示する文字列。
     public var items: [String]
@@ -259,6 +301,7 @@ public struct ListView: PrimitiveView {
         guard !rect.isEmpty else { return }
         context.recordHitRegion(rect)
 
+        state.bindDrawnRect(context.recordDrawnRect(rect))
         state.settleScrollOffset(visibleRows: rect.height)
 
         let margin = marginMarker ?? String(
@@ -307,14 +350,14 @@ extension ListView: FocusableView {
     ///
     /// - Parameters:
     ///   - event: 受け取る ``InputEvent``。
-    ///   - placement: 直前の描画でのこの ``ListView`` の矩形と、`.mouse` の位置にある項目の位置。
+    ///   - item: `.mouse` の位置にある項目の位置。`.mouse` でないか、その位置に項目が無ければ `nil`。
     /// - Returns: 選択か表示位置を動かす ``InputEvent`` なら `true`。
-    func handleFocusedEvent(_ event: InputEvent, placement: RenderedPlacement) -> Bool {
+    func handleFocusedEvent(_ event: InputEvent, item: Int?) -> Bool {
         switch event {
         case .key(let keyEvent):
-            return handle(keyEvent.key, pageRows: placement.rect?.height ?? 1)
+            return handle(keyEvent.key)
         case .mouse(let mouseEvent):
-            return handle(mouseEvent, placement: placement)
+            return handle(mouseEvent, item: item)
         case .paste, .resize, .focus:
             return false
         }
@@ -324,18 +367,17 @@ extension ListView: FocusableView {
     ///
     /// - Parameters:
     ///   - key: 押された ``Key``。
-    ///   - pageRows: PageUp・PageDown で動かす行数。
     /// - Returns: 選択を動かす ``Key`` なら `true`。
-    private func handle(_ key: Key, pageRows: Int) -> Bool {
+    private func handle(_ key: Key) -> Bool {
         switch key {
         case .up, .character("k"):
             state.moveUp()
         case .down, .character("j"):
             state.moveDown()
         case .pageUp:
-            state.moveUp(by: pageRows)
+            state.moveUp(byPages: 1)
         case .pageDown:
-            state.moveDown(by: pageRows)
+            state.moveDown(byPages: 1)
         case .home:
             state.moveToStart()
         case .end:
@@ -350,16 +392,16 @@ extension ListView: FocusableView {
     ///
     /// - Parameters:
     ///   - event: 受け取る `MouseEvent`。
-    ///   - placement: 直前の描画でのこの ``ListView`` の矩形と、`.mouse` の位置にある項目の位置。
+    ///   - item: `event` の位置にある項目の位置。その位置に項目が無ければ `nil`。
     /// - Returns: 縦方向のホイールか、項目の上での左ボタンの押下なら `true`。
-    private func handle(_ event: MouseEvent, placement: RenderedPlacement) -> Bool {
+    private func handle(_ event: MouseEvent, item: Int?) -> Bool {
         switch event.action {
         case .scrollUp, .scrollDown:
             let rows = event.action == .scrollUp ? -state.wheelScrollRows : state.wheelScrollRows
             state.scroll(by: rows)
             return true
         case .press:
-            guard event.button == .left, let item = placement.item else { return false }
+            guard event.button == .left, let item else { return false }
             state.select(item)
             return true
         case .scrollLeft, .scrollRight, .release, .drag, .move:

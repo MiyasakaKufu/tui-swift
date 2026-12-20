@@ -121,6 +121,86 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(harness.line(2), "> 4       ")
     }
 
+    /// 描かれなかった `ListView` の `ListState` は、PageDown 以外の操作でも、前に描かれたときの行数を使わない。
+    func testListStateOfListNotDrawnDoesNotUseRowsOfEarlierDraw() async {
+        let state = ListState()
+        var hidesList = false
+        let harness = FocusHarness(size: Size(width: 10, height: 3)) {
+            VStack(spacing: 0) {
+                if hidesList {
+                    Text("x").frame(height: 3)
+                }
+                ListView(items: (0..<10).map(String.init), state: state)
+            }
+        }
+
+        hidesList = true
+        harness.draw()
+        state.moveDown(byPages: 1)
+        XCTAssertEqual(state.selectedIndex, 1)
+        state.scroll(by: 2)
+        XCTAssertEqual(state.scrollOffset, 0)
+
+        hidesList = false
+        harness.draw()
+        XCTAssertEqual(harness.line(1), "> 1       ")
+        XCTAssertEqual(state.scrollOffset, 0)
+    }
+
+    func testListStateMovesByPagesOfRowsShownInLastDraw() async {
+        let state = ListState()
+        let harness = listHarness(state, itemCount: 20, visibleRows: 5)
+
+        state.moveDown(byPages: 2)
+        XCTAssertEqual(state.selectedIndex, 10)
+
+        state.moveUp(byPages: 1)
+        XCTAssertEqual(state.selectedIndex, 5)
+        harness.draw()
+        XCTAssertEqual(state.scrollOffset, 5)
+    }
+
+    func testListStateMovesOneItemPerPageBeforeFirstDraw() async {
+        let state = ListState(itemCount: 10)
+
+        state.moveDown(byPages: 2)
+
+        XCTAssertEqual(state.selectedIndex, 2)
+    }
+
+    /// 同じ `RenderContext` を渡して描いた 2 つの `ListView` の `ListState` は、それぞれ自分の `ListView` の行数で動く。
+    func testListStatesDrawnWithSameContextUseTheirOwnRows() async {
+        let items = (0..<20).map(String.init)
+        let short = ListState()
+        let tall = ListState()
+        var buffer = Buffer(size: Size(width: 6, height: 10))
+        let context = RenderContext(screen: buffer.bounds)
+
+        ListView(items: items, state: short)
+            .render(into: &buffer, rect: Rect(x: 0, y: 0, width: 6, height: 3), context: context)
+        ListView(items: items, state: tall)
+            .render(into: &buffer, rect: Rect(x: 0, y: 3, width: 6, height: 7), context: context)
+        short.moveDown(byPages: 1)
+        tall.moveDown(byPages: 1)
+
+        XCTAssertEqual(short.selectedIndex, 3)
+        XCTAssertEqual(tall.selectedIndex, 7)
+    }
+
+    func testListStateDoesNotRetainViewGraph() async {
+        let state = ListState()
+        weak var graph: ViewGraph?
+        do {
+            var buffer = Buffer(size: Size(width: 6, height: 3))
+            let context = RenderContext(screen: buffer.bounds)
+            graph = context.graph
+            ListView(items: ["a"], state: state).render(into: &buffer, rect: buffer.bounds, context: context)
+            XCTAssertNotNil(graph)
+        }
+
+        XCTAssertNil(graph)
+    }
+
     /// 描かれなかった `ListView` は、前に描かれていた位置で起きたホイールと押下を処理しない。
     func testListNotDrawnIgnoresMouse() async {
         let state = ListState()
@@ -262,18 +342,6 @@ final class WidgetTests: XCTestCase {
         XCTAssertTrue(harness.click(at: Point(x: 1, y: 1)))
         XCTAssertEqual(state.selectedIndex, 7)
         XCTAssertEqual(state.scrollOffset, 6, "クリックで `ListState.scrollOffset` が動かないこと")
-    }
-
-    /// ホイールに続くクリックが描く前に届いたら、押したときに画面に出ていた項目を選ぶ。
-    func testListSelectsItemShownWhenClickArrivesBeforeRedraw() async {
-        let state = ListState()
-        let harness = listHarness(state, itemCount: 20, visibleRows: 5)
-        XCTAssertEqual(harness.line(3), "  3       ")
-
-        let point = Point(x: 1, y: 3)
-        XCTAssertEqual(harness.send([mouse(.scrollDown, at: point), mouse(.press, at: point, button: .left)]), [true, true])
-
-        XCTAssertEqual(state.selectedIndex, 3)
     }
 
     func testListIgnoresClickOnRowWithoutItem() async {
@@ -435,6 +503,49 @@ final class WidgetTests: XCTestCase {
     }
 
     /// 表示できる行数が変わったときは、`ListState.scrollOffset` が選択の見える位置へ戻る。
+    func testScrollOffsetReadAfterListIsUpToDateInDrawThatChangesItemCount() async {
+        let state = ListState()
+        var itemCount = 100
+        let harness = FocusHarness(size: Size(width: 10, height: 6)) {
+            VStack(spacing: 0) {
+                ListView(items: (0..<itemCount).map(String.init), state: state).frame(height: 5)
+                Text("\(state.scrollOffset)")
+            }
+        }
+        state.select(54)
+        harness.draw()
+        XCTAssertEqual(harness.line(5), "50        ")
+
+        itemCount = 10
+        harness.draw()
+
+        XCTAssertEqual(harness.line(5), "5         ")
+    }
+
+    func testListScrollsToSelectionMovedAndRestoredWhileNotDrawn() async {
+        let state = ListState()
+        var hidesList = false
+        let harness = FocusHarness(size: Size(width: 10, height: 3)) {
+            VStack(spacing: 0) {
+                if hidesList {
+                    Text("x").frame(height: 3)
+                }
+                ListView(items: (0..<20).map(String.init), state: state).frame(height: 3)
+            }
+        }
+        state.scroll(by: 10)
+        hidesList = true
+        harness.draw()
+        XCTAssertEqual(state.scrollOffset, 10)
+
+        state.moveDown()
+        state.moveUp()
+        hidesList = false
+        harness.draw()
+
+        XCTAssertEqual(harness.line(0), "> 0       ")
+    }
+
     func testListViewScrollsToSelectionWhenHeightChanges() async {
         let items = ["a", "b", "c", "d"]
         let state = ListState()

@@ -116,7 +116,7 @@ public struct RenderContext {
 
     /// この ``RenderContext`` を受け取る ``View`` が描く項目。
     ///
-    /// この ``View`` を内側に含む ``View`` のどれも `RenderContext.withHitItem(_:)` で項目を決めていなければ `nil`。
+    /// この ``View`` 自身も、この ``View`` を内側に含む ``View`` も、`RenderContext.withHitItem(_:)` で項目を決めていなければ `nil`。
     var hitItem: HitItem?
 
     /// ``View`` のメソッドを直接呼び出すときに渡す ``RenderContext`` を作る。
@@ -249,6 +249,16 @@ public struct RenderContext {
         graph.recordHitRegion(rect, path: path, item: hitItem)
     }
 
+    /// この ``RenderContext`` を受け取る ``View`` が描いた矩形を記録し、描画の後にその矩形を読むクロージャを返す。
+    ///
+    /// - Parameters:
+    ///   - rect: ``View/render(into:rect:context:)`` の `rect` 引数で受け取った矩形。
+    /// - Returns: `rect` を返すクロージャ。次の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで描き始めた後は `nil` を返す。
+    func recordDrawnRect(_ rect: Rect) -> () -> Rect? {
+        // `RenderContext.recordCursorPoint(_:)` と同じように `RenderContext.node` とともに記録したくなるが、`RenderContext.init(screen:ambiguousWidth:)` で作った 1 つの `RenderContext` を 2 つの `View` に渡して描くと、どちらも同じ `ViewNode` になり、後に記録した矩形が先の矩形を上書きする。
+        graph.drawnRects.record(rect)
+    }
+
     /// この ``RenderContext`` を受け取る ``TextField`` がフォーカスを持つ間に、端末エミュレータのカーソルを置く位置を記録する。
     ///
     /// - Parameters:
@@ -293,9 +303,7 @@ public struct RenderContext {
     ///   - rect: `child` の ``View`` を描画する矩形。
     public func render(_ child: ViewList.Element, slot: Int, into buffer: inout Buffer, rect: Rect) {
         func draw(_ view: some View, into buffer: inout Buffer) {
-            let childContext = context(for: view, at: path.appending(child, slot: slot))
-            graph.recordRenderedRect(rect, of: childContext.node)
-            view.render(into: &buffer, rect: rect, context: childContext)
+            view.render(into: &buffer, rect: rect, context: context(for: view, at: path.appending(child, slot: slot)))
         }
         draw(child.view, into: &buffer)
     }
