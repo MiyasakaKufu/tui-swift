@@ -114,6 +114,11 @@ public struct RenderContext {
     /// この ``RenderContext`` を受け取る ``View`` を内側に含む ``View`` のどれにも、``View/disabled(_:)`` に `true` を渡していなければ `true`。
     var isEnabled = true
 
+    /// この ``RenderContext`` を受け取る ``View`` が描く項目。
+    ///
+    /// この ``View`` 自身も、この ``View`` を内側に含む ``View`` も、`RenderContext.withHitItem(_:)` で項目を決めていなければ `nil`。
+    var hitItem: HitItem?
+
     /// ``View`` のメソッドを直接呼び出すときに渡す ``RenderContext`` を作る。
     ///
     /// - Parameters:
@@ -146,13 +151,15 @@ public struct RenderContext {
     ///   - ambiguousWidth: ``Cell`` の数を数えるときに使う ``DisplayWidth/AmbiguousWidth``。
     ///   - colors: `node` の ``View`` を内側に含む ``View`` が決めた色。
     ///   - isEnabled: `node` の ``View`` を内側に含む ``View`` のどれにも、``View/disabled(_:)`` に `true` を渡していなければ `true`。
+    ///   - hitItem: `node` の ``View`` が描く項目。項目を描かなければ `nil`。
     init(
         node: ViewNode,
         graph: ViewGraph,
         screen: Rect,
         ambiguousWidth: DisplayWidth.AmbiguousWidth,
         colors: ViewColors = ViewColors(),
-        isEnabled: Bool = true
+        isEnabled: Bool = true,
+        hitItem: HitItem? = nil
     ) {
         self.node = node
         self.graph = graph
@@ -160,6 +167,7 @@ public struct RenderContext {
         self.ambiguousWidth = ambiguousWidth
         self.colors = colors
         self.isEnabled = isEnabled
+        self.hitItem = hitItem
     }
 
     /// `child` の ``View`` に渡す ``RenderContext`` を返す。
@@ -167,7 +175,7 @@ public struct RenderContext {
     /// - Parameters:
     ///   - child: ``RenderContext`` を `context` 引数で受け取る ``View`` を持つ ``ViewList/Element``。
     ///   - slot: 同じ ``RenderContext`` に `child` 引数として渡すほかの ``ViewList/Element`` と、`child` を区別する番号。
-    /// - Returns: `child` の ``View`` の `ViewNode` を持ち、この ``RenderContext`` と同じ ``RenderContext/colors``・``RenderContext/isEnabled`` を持つ ``RenderContext``。
+    /// - Returns: `child` の ``View`` の `ViewNode` を持ち、この ``RenderContext`` と同じ ``RenderContext/colors``・``RenderContext/isEnabled``・``RenderContext/hitItem`` を持つ ``RenderContext``。
     func context(for child: ViewList.Element, slot: Int) -> RenderContext {
         func make(_ view: some View) -> RenderContext {
             context(for: view, at: path.appending(child, slot: slot))
@@ -180,7 +188,7 @@ public struct RenderContext {
     /// - Parameters:
     ///   - child: ``RenderContext`` を `context` 引数で受け取る ``View``。
     ///   - childPath: `child` の `ViewPath`。
-    /// - Returns: `childPath` の `ViewNode` を持ち、この ``RenderContext`` と同じ ``RenderContext/colors``・``RenderContext/isEnabled`` を持つ ``RenderContext``。
+    /// - Returns: `childPath` の `ViewNode` を持ち、この ``RenderContext`` と同じ ``RenderContext/colors``・``RenderContext/isEnabled``・``RenderContext/hitItem`` を持つ ``RenderContext``。
     /// - Postcondition: `child` の ``State`` が、`child` の `ViewNode` の記憶域へ結び付いている。
     private func context(for child: some View, at childPath: ViewPath) -> RenderContext {
         let node = graph.node(at: childPath, viewType: type(of: child))
@@ -191,7 +199,8 @@ public struct RenderContext {
             screen: screen,
             ambiguousWidth: ambiguousWidth,
             colors: colors,
-            isEnabled: isEnabled
+            isEnabled: isEnabled,
+            hitItem: hitItem
         )
     }
 
@@ -203,6 +212,18 @@ public struct RenderContext {
     func withColors(_ change: (inout ViewColors) -> Void) -> RenderContext {
         var copy = self
         change(&copy.colors)
+        return copy
+    }
+
+    /// この ``RenderContext`` を受け取る ``View`` の、`index` 番目の項目を描くための ``RenderContext`` を返す。
+    ///
+    /// - Parameters:
+    ///   - index: 描く項目の位置。
+    /// - Returns: ``RenderContext/hitItem`` を `index` 番目の項目にし、ほかはこの ``RenderContext`` と同じ ``RenderContext``。
+    /// - Postcondition: 戻り値と、戻り値のメソッドに `child` 引数として渡した ``View`` が `RenderContext.recordHitRegion(_:)` に渡した矩形は、`index` 番目の項目に属する。
+    func withHitItem(_ index: Int) -> RenderContext {
+        var copy = self
+        copy.hitItem = HitItem(owner: path, index: index)
         return copy
     }
 
@@ -225,7 +246,17 @@ public struct RenderContext {
     /// - Parameters:
     ///   - rect: ``Buffer`` へ書き込んだ矩形。
     func recordHitRegion(_ rect: Rect) {
-        graph.recordHitRegion(rect, path: path)
+        graph.recordHitRegion(rect, path: path, item: hitItem)
+    }
+
+    /// この ``RenderContext`` を受け取る ``View`` が描いた矩形を記録し、描画の後にその矩形を読むクロージャを返す。
+    ///
+    /// - Parameters:
+    ///   - rect: ``View/render(into:rect:context:)`` の `rect` 引数で受け取った矩形。
+    /// - Returns: `rect` を返すクロージャ。次の `ViewGraph.renderFrame(_:into:ambiguousWidth:beforeRender:)` の呼び出しで描き始めた後は `nil` を返す。
+    func recordDrawnRect(_ rect: Rect) -> () -> Rect? {
+        // `RenderContext.recordCursorPoint(_:)` と同じように `RenderContext.node` とともに記録したくなるが、`RenderContext.init(screen:ambiguousWidth:)` で作った 1 つの `RenderContext` を 2 つの `View` に渡して描くと、どちらも同じ `ViewNode` になり、後に記録した矩形が先の矩形を上書きする。
+        graph.drawnRects.record(rect)
     }
 
     /// この ``RenderContext`` を受け取る ``TextField`` がフォーカスを持つ間に、端末エミュレータのカーソルを置く位置を記録する。

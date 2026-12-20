@@ -97,6 +97,27 @@ final class FocusHarness<V: View> {
         draw()
     }
 
+    /// `events` を、間で描かずに続けて渡してから描く。
+    ///
+    /// `Application` に `InputEvent` がまとめて届いたときに当たる。
+    ///
+    /// - Parameters:
+    ///   - events: 渡す `.key`・`.mouse`・`.paste`。
+    /// - Returns: `events` ごとに、`View` が処理したら `true`。
+    @discardableResult
+    func send(_ events: [InputEvent]) -> [Bool] {
+        let results = events.map { event in
+            switch event {
+            case .key(let keyEvent): return context.deliver(keyEvent) == .handled
+            case .mouse(let mouseEvent): return context.deliver(mouseEvent)
+            case .paste: return context.deliverPaste(event)
+            case .resize, .focus: return false
+            }
+        }
+        draw()
+        return results
+    }
+
     /// `text` を貼り付けてから描く。
     ///
     /// - Parameters:

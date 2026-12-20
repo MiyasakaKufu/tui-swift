@@ -20,7 +20,7 @@ import Observation
 ///
 /// ``TerminalApp/body`` の値の ``View`` から先の ``View`` は、画面の更新のたびに、レイアウトの計算と描画より前にもたどられる。たどられる ``View`` は、``View/body`` の値の ``View`` と、``PrimitiveView/visitChildren(_:)`` が ``ViewVisitor/visit(_:slot:)`` に渡した ``ViewList/Element`` の ``View``。``State`` は、その ``View`` の ``View/body`` の値を取得するより前に記憶域へ結び付く。
 ///
-/// ``TextField``・``ListView`` で値を変えるには、``View/body`` の中で `$` から得た ``Binding`` を ``TextField`` の `text:` 引数か ``ListView`` の `selection:` 引数へ渡す。フォーカスを持つ ``TextField``・``ListView`` が受け取った ``InputEvent`` で、`TextFieldState.handle(_: InputEvent)`・``ListState/handle(_:)`` が書き戻す。キーで値を変えるには、``View/onKeyPress(_:action:)`` に渡すクロージャの中で代入する。
+/// ``TextField``・``ListView`` で値を変えるには、``View/body`` の中で `$` から得た ``Binding`` を ``TextField`` の `text:` 引数か ``ListView`` の `selection:` 引数へ渡す。フォーカスを持つ ``TextField``・``ListView`` が ``InputEvent`` を受け取ると、``TextFieldState``・``ListState`` が書き戻す。キーで値を変えるには、``View/onKeyPress(_:action:)`` に渡すクロージャの中で代入する。
 ///
 /// - Note: 記憶域を捨てる規則は次の 2 つ。1 つ目は、画面の更新の 1 回で、レイアウトの計算と描画より前にたどられず、``RenderContext/sizeThatFits(of:slot:proposal:)``・``RenderContext/layoutTraits(of:slot:)``・``RenderContext/render(_:slot:into:rect:)`` のどれにも `child` 引数の ``View`` として渡されなかった ``View`` の記憶域を、その画面の更新の終わりに捨てる（``TerminalApp/body`` の値の ``View`` は除く）。`rect` 引数によってレイアウトの計算でも描画でも渡されなかった ``View`` の記憶域は、たどられていれば残る。
 ///   2 つ目は、上の引数の並びが同じまま ``View`` の型が変わったら、前の型の ``View`` の記憶域と、前の型の ``View`` から先で渡されていた ``View`` の記憶域を捨てる。どちらも、次に同じ引数の並びで渡された ``View`` は初期値から始まる。

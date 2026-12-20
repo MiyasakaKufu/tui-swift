@@ -260,7 +260,7 @@ final class FocusController: FocusProviding {
     /// - Returns: どれかが処理したら `.handled`。`FocusController.stopsDelivering` が `true` を返して途中で戻ったら `.ignored`。どれも処理しなければ `nil`。
     func deliver(_ event: KeyEvent) -> EventResult? {
         if let target = focusedTarget {
-            if target.handle(.key(event)) { return .handled }
+            if target.handle(.key(event), nil) { return .handled }
 
             let handlers = index.keyPressHandlers
                 .filter { $0.acceptsInput && $0.path.contains(target.path) && $0.accepts(event) }
@@ -283,7 +283,7 @@ final class FocusController: FocusProviding {
     ///   - event: 渡す `.paste`。
     /// - Returns: フォーカスを持つ ``View`` が処理したら `true`。
     func deliverPaste(_ event: InputEvent) -> Bool {
-        focusedTarget?.handle(event) ?? false
+        focusedTarget?.handle(event, nil) ?? false
     }
 
     /// `event` を、その位置でいちばん手前に ``Buffer`` へ書き込んだ ``View`` か、それを内側に含む ``View`` のうち、最も内側にあるフォーカスを受け取る ``View`` へ渡す。
@@ -306,7 +306,9 @@ final class FocusController: FocusProviding {
             pendingAssignment = nil
             focus(target.nodeID)
         }
-        return target.handle(.mouse(event))
+        // `region.item` の位置をそのまま渡したくなるが、項目の中に置いた別の `View` が受け取ると、外側の `View` の項目の位置を自分の項目の位置として扱ってしまう。
+        let item = region.item.flatMap { $0.owner == target.path ? $0.index : nil }
+        return target.handle(.mouse(event), item)
     }
 
     /// フォーカスを持ち、`FocusTarget.acceptsInput` が `true` の ``View`` の `FocusTarget`。
@@ -404,7 +406,7 @@ struct FocusIndex {
                     nodeID: node.id,
                     path: node.path,
                     acceptsInput: acceptsInput,
-                    handle: { focusable.handleFocusedEvent($0) }
+                    handle: { focusable.handleFocusedEvent($0, item: $1) }
                 ))
             }
             if let focused = view as? any FocusBindingView, let storage = focused.focusStorage {
@@ -487,8 +489,10 @@ struct FocusTarget {
     let path: ViewPath
     /// ``View/disabled(_:)`` に `true` を渡した ``View`` の内側にも、``View/sheet(isPresented:content:)`` の `content:` の後ろにも無ければ `true`。
     let acceptsInput: Bool
-    /// ``InputEvent`` を受け取り、処理したら `true` を返すクロージャ。
-    let handle: @MainActor (InputEvent) -> Bool
+    /// ``InputEvent`` と、`.mouse` の位置にあるこの ``View`` の項目の位置を受け取り、処理したら `true` を返すクロージャ。
+    ///
+    /// `.mouse` でないか、その位置にこの ``View`` の項目が無ければ、項目の位置に `nil` を渡す。
+    let handle: @MainActor (InputEvent, Int?) -> Bool
 }
 
 /// ``View/onKeyPress(_:action:)`` 1 つ分。
@@ -535,8 +539,9 @@ protocol FocusableView {
     ///
     /// - Parameters:
     ///   - event: 受け取る ``InputEvent``。
+    ///   - item: `.mouse` の位置にある、この ``View`` が `RenderContext.withHitItem(_:)` で決めた項目の位置。`.mouse` でないか、その位置にこの ``View`` の項目が無ければ `nil`。
     /// - Returns: 処理したら `true`。
-    func handleFocusedEvent(_ event: InputEvent) -> Bool
+    func handleFocusedEvent(_ event: InputEvent, item: Int?) -> Bool
 }
 
 extension TextField: FocusableView {
@@ -544,19 +549,9 @@ extension TextField: FocusableView {
     ///
     /// - Parameters:
     ///   - event: 受け取る ``InputEvent``。
+    ///   - item: 項目の位置。``TextField`` は項目を持たないので使わない。
     /// - Returns: ``TextFieldState/handle(_:)`` の戻り値。
-    func handleFocusedEvent(_ event: InputEvent) -> Bool {
-        state.handle(event)
-    }
-}
-
-extension ListView: FocusableView {
-    /// フォーカスを持つ間に ``InputEvent`` を ``ListState/handle(_:)`` へ渡す。
-    ///
-    /// - Parameters:
-    ///   - event: 受け取る ``InputEvent``。
-    /// - Returns: ``ListState/handle(_:)`` の戻り値。
-    func handleFocusedEvent(_ event: InputEvent) -> Bool {
+    func handleFocusedEvent(_ event: InputEvent, item: Int?) -> Bool {
         state.handle(event)
     }
 }
