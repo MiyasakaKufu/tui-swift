@@ -1,11 +1,17 @@
 ---
 name: issue-difficulty
-description: このリポジトリの OPEN の issue に実際に対応してみて、仮置きをせずに終えられたか（Low）、仮置きが要ったか（High）で難易度を判定し、`difficulty:` ラベルを付ける。「issue の難易度を判定して」「自動で解決できる issue を探して」「#123 は難しいか」と言われたとき、レビューで仮置きを指摘されたとき、定期実行で未判定の issue を進めるときに使う。
+description: このリポジトリの OPEN の issue に実際に対応してみて、要った仮置きの種類で難易度を Low・Medium・High に判定し、`difficulty:` ラベルを付ける。「issue の難易度を判定して」「自動で解決できる issue を探して」「#123 は難しいか」と言われたとき、レビューで仮置きを指摘されたとき、定期実行で未判定の issue を進めるときに使う。
 ---
 
 # issue の難易度の判定
 
-**実際に対応してみて、仮置きをせずに完了条件まで終えられた issue を Low、仮置きが要った issue を High とする。** 作業量や、触ったファイルの数は見ない。
+実際に対応してみて、要った仮置きで決める。作業量や、触ったファイルの数は見ない。
+
+| 難易度 | 対応してみた結果 | 次に要るもの |
+| --- | --- | --- |
+| Low | 仮置きをせずに、完了条件まで終えられた | PR のレビュー |
+| Medium | 完了条件まで終えられたが、決定の仮置きが残った | オーナーが質問に答えること |
+| High | 実装か確認の仮置きが要った。または、完了条件まで終えられなかった | 足りない仕組みを先に作る、issue を分けるなど、issue の見直し |
 
 対応する前には判定しない。本文を読んだだけで言えるのは予想なので、聞かれたら「未判定」と答え、予想を述べるならそう断る。`difficulty:` ラベルの無い issue が未判定にあたる。
 
@@ -59,20 +65,28 @@ git worktree add --detach /tmp/issue-<番号> origin/main
 
 進めながら、issue に書かれていないことを決めるたびに、決めたことと根拠を書き留める。根拠を書けないなら、それが仮置き。
 
-- **仮置きをしないと進めない** — 置かずに、そこで止める。1 つ見つかれば High なので、残りは進めない。何が仮置きになるのかと、どこまで進めて分かったのかを控え、`git worktree remove --force /tmp/issue-<番号>` で作業を捨てる。PR は出さない。途中までの差分やブランチも残さない
-- **仮置きをせずに完了条件まで終えた** — Low。`swift test` が通り、完了条件を 1 つずつ確かめてあること
+根拠を書けない決定に当たっても、そこで止めない。どれか 1 つを仮に選び、オーナーへの質問として控えて、先へ進む。最初の 1 つで止めると、質問に答えてもらえば終わるもの（Medium）と、それでは終わらないもの（High）を見分けられない。仮に選んでよいのは、この作業が捨てるものだから。
+
+- **実装か確認の仮置きが要ると分かった**、または完了条件まで進められなくなった — High。残りは進めずに止める
+- **完了条件まで終え、決定の仮置きだけが残った** — Medium
+- **完了条件まで終え、仮置きが無い** — Low
+
+「終えた」と言えるのは、`swift test` が通り、完了条件を 1 つずつ確かめたとき。
+
+Medium と High では、控えを残して `git worktree remove --force /tmp/issue-<番号>` で作業を捨てる。PR は出さない。途中までの差分やブランチも残さない。
 
 ## 3. ラベルを付け、PR を出す
 
-`difficulty: Low` か `difficulty: High` のどちらか 1 つを付ける。リポジトリに無ければ作る。
+`difficulty: Low`・`difficulty: Medium`・`difficulty: High` のどれか 1 つを付ける。リポジトリに無ければ作る。
 
 ```sh
 gh api 'repos/{owner}/{repo}/labels' -f name='difficulty: Low' -f color=0e8a16 -f description='対応してみて、仮置きをせずに終えられた'
-gh api 'repos/{owner}/{repo}/labels' -f name='difficulty: High' -f color=d93f0b -f description='対応してみて、仮置きが要った'
+gh api 'repos/{owner}/{repo}/labels' -f name='difficulty: Medium' -f color=fbca04 -f description='対応してみて、オーナーが決めることだけが残った'
+gh api 'repos/{owner}/{repo}/labels' -f name='difficulty: High' -f color=d93f0b -f description='対応してみて、実装か確認の仮置きが要った、または終えられなかった'
 gh api 'repos/{owner}/{repo}/issues/<番号>/labels' -f 'labels[]=difficulty: Low'
 ```
 
-High なら、ここまでで終わり。Low のときだけ、`CONTRIBUTING.md` の名前でブランチを作って push し、PR を出す。クラウド環境から別のブランチ名を指定されていても、この名前を使う。
+Medium と High は、ここまでで終わり。Low のときだけ、`CONTRIBUTING.md` の名前でブランチを作って push し、PR を出す。クラウド環境から別のブランチ名を指定されていても、この名前を使う。
 
 ```sh
 git -C /tmp/issue-<番号> switch -c MiyasakaKufu/<番号>-<内容>
@@ -87,17 +101,18 @@ PR の本文に、issue に書かれていないことを決めた一覧と根�
 ## 4. 報告する
 
 ```
-#<番号> <タイトル> — <Low / High>
+#<番号> <タイトル> — <Low / Medium / High>
   Low のとき: PR と、issue に書かれていないことを決めた件数
-  High のとき: 何が仮置きになるか。オーナーが何を決めれば無くなるか
+  Medium のとき: オーナーへの質問の一覧。1 問ごとに、選択肢と、試しに選んだもの
+  High のとき: 何が仮置きになるか、どこで進めなくなったか。何が先に要るか
 ```
 
 すべて終えたら、`git worktree list` に `/tmp/issue-` で始まるものが無く、`git status` が始める前と変わらないことを確かめる。
 
 ## 5. 付け直す
 
-- レビューで仮置きを指摘されたら、`difficulty: High` に付け直す
-- High の issue で、仮置きになるものをオーナーが決めたら、ラベルを外して未判定に戻す。次に対応したときに判定し直す
+- レビューで仮置きを指摘されたら、決定なら `difficulty: Medium` に、実装か確認なら `difficulty: High` に付け直す
+- Medium の質問にオーナーが答えたら、または High の issue が見直されたら、答えが issue に書かれていることを確かめてから、ラベルを外して未判定に戻す。次に対応したときに判定し直す
 
 ## 注意
 
