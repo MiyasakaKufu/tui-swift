@@ -36,6 +36,8 @@ public final class Terminal: TerminalOutput {
     private var isFocusReportingEnabled = false
     private var isKeyboardProtocolEnabled = false
     private var windowTitle: String?
+    /// 設定する前のウィンドウタイトルが、今タイトルのスタックに積まれているか。
+    private var isWindowTitleSaved = false
     private var cursorShape: CursorShape?
 
     /// 入出力のファイル記述子を指定して ``Terminal`` を作る。
@@ -191,10 +193,19 @@ public final class Terminal: TerminalOutput {
     /// - Postcondition: `restore()` / `deactivate()` で設定する前のタイトルへ戻る。
     /// - Note: タイトルのスタックに対応しない端末エミュレータでは、設定はできても戻らない。
     public func setWindowTitle(_ title: String) {
-        if windowTitle == nil { write(ANSI.saveWindowTitle) }
         windowTitle = title
-        write(ANSI.setWindowTitle(title))
+        writeWindowTitle(title)
         flush()
+    }
+
+    /// 設定する前のウィンドウタイトルをまだ積んでいなければ積み、`title` を設定するシーケンスを書き出す。
+    ///
+    /// - Parameters:
+    ///   - title: 設定するタイトル。
+    private func writeWindowTitle(_ title: String) {
+        if !isWindowTitleSaved { write(ANSI.saveWindowTitle) }
+        isWindowTitleSaved = true
+        write(ANSI.setWindowTitle(title))
     }
 
     /// カーソルの形と点滅の有無を切り替える。
@@ -307,7 +318,8 @@ public final class Terminal: TerminalOutput {
         if isFocusReportingEnabled { write(ANSI.disableFocusReporting) }
         if isInAlternateScreen { write(ANSI.exitAlternateScreen) }
         if cursorShape != nil { write(ANSI.setCursorShape(.default)) }
-        if windowTitle != nil { write(ANSI.restoreWindowTitle) }
+        if isWindowTitleSaved { write(ANSI.restoreWindowTitle) }
+        isWindowTitleSaved = false
         write(ANSI.reset)
         write(ANSI.showCursor)
         flush()
@@ -333,10 +345,7 @@ public final class Terminal: TerminalOutput {
         if isBracketedPasteEnabled { write(ANSI.enableBracketedPaste) }
         if isFocusReportingEnabled { write(ANSI.enableFocusReporting) }
         if isKeyboardProtocolEnabled { write(ANSI.enableKeyboardProtocol) }
-        if let windowTitle {
-            write(ANSI.saveWindowTitle)
-            write(ANSI.setWindowTitle(windowTitle))
-        }
+        if let windowTitle { writeWindowTitle(windowTitle) }
         if let cursorShape { write(ANSI.setCursorShape(cursorShape)) }
         flush()
     }

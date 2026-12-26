@@ -111,6 +111,42 @@ final class TerminalAppearanceTests: XCTestCase {
         )
     }
 
+    /// 一時停止からの再開に失敗して終了しても、積んだタイトルを取り出すのは 1 回だけ。
+    func testRestoreAfterFailedReactivatePopsTitleOnlyOnce() async throws {
+        let pty = try openPseudoTerminal()
+        defer { pty.close() }
+
+        let input = dup(pty.slave)
+        let terminal = Terminal(input: input, output: pty.slave)
+
+        terminal.setWindowTitle("タイトル")
+        terminal.deactivate()
+        close(input)
+        XCTAssertThrowsError(try terminal.reactivate())
+        terminal.restore()
+
+        let output = readOutput(from: pty.master)
+        XCTAssertEqual(output.components(separatedBy: ANSI.saveWindowTitle).count - 1, 1)
+        XCTAssertEqual(output.components(separatedBy: ANSI.restoreWindowTitle).count - 1, 1)
+    }
+
+    /// 一時停止を通らずに再開しても、タイトルを積むのも取り出すのも 1 回だけ。
+    func testReactivateWithoutDeactivateDoesNotSaveTitleAgain() async throws {
+        let pty = try openPseudoTerminal()
+        defer { pty.close() }
+
+        let terminal = Terminal(input: pty.slave, output: pty.slave)
+
+        terminal.setWindowTitle("タイトル")
+        try terminal.reactivate()
+        terminal.restore()
+
+        let output = readOutput(from: pty.master)
+        XCTAssertEqual(output.components(separatedBy: ANSI.saveWindowTitle).count - 1, 1)
+        XCTAssertEqual(output.components(separatedBy: ANSI.setWindowTitle("タイトル")).count - 1, 2)
+        XCTAssertEqual(output.components(separatedBy: ANSI.restoreWindowTitle).count - 1, 1)
+    }
+
     /// 設定していなければ、一時停止でどちらの復元も送らない。
     func testDeactivateSendsNoRestoreWhenNothingWasSet() async throws {
         let pty = try openPseudoTerminal()
