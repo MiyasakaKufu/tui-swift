@@ -111,6 +111,22 @@ final class TerminalAppearanceTests: XCTestCase {
         )
     }
 
+    /// 一時停止から再開できないまま終了しても、積んだタイトルを取り出すのは 1 回だけ。
+    func testRestoreAfterDeactivatePopsTitleOnlyOnce() async throws {
+        let pty = try openPseudoTerminal()
+        defer { pty.close() }
+
+        let terminal = Terminal(input: pty.slave, output: pty.slave)
+
+        terminal.setWindowTitle("タイトル")
+        terminal.deactivate()
+        terminal.restore()
+
+        let output = readOutput(from: pty.master)
+        XCTAssertEqual(output.components(separatedBy: ANSI.saveWindowTitle).count - 1, 1)
+        XCTAssertEqual(output.components(separatedBy: ANSI.restoreWindowTitle).count - 1, 1)
+    }
+
     /// 設定していなければ、一時停止でどちらの復元も送らない。
     func testDeactivateSendsNoRestoreWhenNothingWasSet() async throws {
         let pty = try openPseudoTerminal()
