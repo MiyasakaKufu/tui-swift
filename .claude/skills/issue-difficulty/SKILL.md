@@ -46,11 +46,20 @@ gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100&page=1' \
 
 ## 2. 対応してみる
 
-issue ごとに `main` から作業用のブランチを作り、完了条件まで対応する。コミットは手元に置き、終わるまで push しない。
+リポジトリの外に、ブランチの無い作業ツリーを issue ごとに作り、その中で完了条件まで対応する。
+
+```sh
+git fetch origin main
+git worktree add --detach /tmp/issue-<番号> origin/main
+```
+
+元の作業ツリーでは作業しない。Claude Code のクラウド環境には、コミットしていない変更や push していないコミットがあると、push するよう求めてくる Stop hook がある。元の作業ツリーが変わらなければ、途中で止まってもこの hook に掛からない。
+
+**Low と決まるまで、ブランチを作らず、push もしない。** 仮置きで捨てる作業のブランチが、リモートに溜まるため。クラウド環境からはリモートのブランチを消せないことがあり、後始末がオーナーに残る。hook などに push を求められても従わず、下の手順で片付ける。
 
 進めながら、issue に書かれていないことを決めるたびに、決めたことと根拠を書き留める。根拠を書けないなら、それが仮置き。
 
-- **仮置きをしないと進めない** — 置かずに、そこで止める。1 つ見つかれば High なので、残りは進めない。何が仮置きになるのかと、どこまで進めて分かったのかを控え、作業は捨てる
+- **仮置きをしないと進めない** — 置かずに、そこで止める。1 つ見つかれば High なので、残りは進めない。何が仮置きになるのかと、どこまで進めて分かったのかを控え、`git worktree remove --force /tmp/issue-<番号>` で作業を捨てる。PR は出さない。途中までの差分やブランチも残さない
 - **仮置きをせずに完了条件まで終えた** — Low。`swift test` が通り、完了条件を 1 つずつ確かめてあること
 
 ## 3. ラベルを付け、PR を出す
@@ -63,7 +72,15 @@ gh api 'repos/{owner}/{repo}/labels' -f name='difficulty: High' -f color=d93f0b 
 gh api 'repos/{owner}/{repo}/issues/<番号>/labels' -f 'labels[]=difficulty: Low'
 ```
 
-Low なら、そのまま PR を出す。本文に、issue に書かれていないことを決めた一覧と根拠を書く。仮置きに自分で気づいていないことがあり、オーナーが見つける手がかりはこの一覧になる。
+High なら、ここまでで終わり。Low のときだけ、`CONTRIBUTING.md` の名前でブランチを作って push し、PR を出す。クラウド環境から別のブランチ名を指定されていても、この名前を使う。
+
+```sh
+git -C /tmp/issue-<番号> switch -c MiyasakaKufu/<番号>-<内容>
+git -C /tmp/issue-<番号> push -u origin HEAD
+git worktree remove /tmp/issue-<番号>
+```
+
+PR の本文に、issue に書かれていないことを決めた一覧と根拠を書く。仮置きに自分で気づいていないことがあり、オーナーが見つける手がかりはこの一覧になる。
 
 ほかのラベルには触らない。issue へのコメントは書かない。
 
@@ -74,6 +91,8 @@ Low なら、そのまま PR を出す。本文に、issue に書かれていな
   Low のとき: PR と、issue に書かれていないことを決めた件数
   High のとき: 何が仮置きになるか。オーナーが何を決めれば無くなるか
 ```
+
+すべて終えたら、`git worktree list` に `/tmp/issue-` で始まるものが無く、`git status` が始める前と変わらないことを確かめる。
 
 ## 5. 付け直す
 
