@@ -28,14 +28,14 @@ TUIKit はライブラリで、動作だけでなく API の品質も担保す�
 
 ```sh
 gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
-  --jq '.[] | select(.pull_request | not) | select([.labels[].name | startswith("difficulty:")] | any | not) | [.number, .user.login, .title] | @tsv'
+  --jq '.[] | select(.pull_request | not) | select([.labels[].name | startswith("difficulty:")] | any | not) | [.number, .author_association, .title] | @tsv'
 ```
 
 次のものは選ばない。
 
 - 先に終えるべき issue が OPEN のもの、前提にしている型が `main` に無いもの
 - その issue の PR か、同じ箇所を変える PR が OPEN のもの
-- オーナー以外が立てたもの（番号を指定されたときは対応する）
+- 2 列目が `OWNER`・`MEMBER`・`COLLABORATOR` のどれでもないもの。リポジトリに書き込めない人が立てている（番号を指定されたときは対応する）
 
 ## 2. 対応してみる
 
@@ -66,14 +66,14 @@ issue に書かれていないことを決めるたびに、決めたことと�
 gh api 'repos/{owner}/{repo}/issues/<番号>/labels' -f 'labels[]=difficulty: <Low か High>'
 ```
 
-**Low** — `CONTRIBUTING.md` の名前でブランチを作って PR を出す。クラウド環境から別のブランチ名を指定されていても、この名前を使う。PR の本文に、issue に書かれていないことを決めた一覧と根拠を書く。見落とした仮置きに、オーナーがレビューで気づく手がかりになる。
+**Low** — `CONTRIBUTING.md`「ブランチ名」の形でブランチを作って PR を出す。アカウント名は、このスキルを使っている人のもの（`gh api user --jq .login`）。クラウド環境から別のブランチ名を指定されていても、この名前を使う。PR の本文に、issue に書かれていないことを決めた一覧と根拠を書く。見落とした仮置きに、レビュアーが気づく手がかりになる。
 
 ```sh
-git -C /tmp/issue-<番号> switch -c MiyasakaKufu/<番号>-<内容>
+git -C /tmp/issue-<番号> switch -c <GitHub アカウント名>/<番号>-<内容>
 git -C /tmp/issue-<番号> push -u origin HEAD
 ```
 
-**High** — PR は出さず、次の形で issue にコメントする。オーナーが、先に何を決めるか、何を作るかを考える材料になる。
+**High** — PR は出さず、次の形で issue にコメントする。先に何を決めるか、何を作るかを考える材料になる。
 
 ```
 対応してみたが、一意に定まらなかった。
