@@ -22,7 +22,7 @@ enum CrashRestorer {
         + ANSI.disableBracketedPaste
         + ANSI.disableFocusReporting
         + ANSI.exitAlternateScreen
-        // `Terminal.deactivate()` のように、`Terminal.setCursorShape(_:)` や `Terminal.setWindowTitle(_:)` を呼び出したときだけ送る形にはできない。`CrashRestorer.restoreSequence` は仕掛けるときに組み立てるので、後から呼び出されたかどうかを織り込めない。呼び出していなければタイトルのスタックは空なので、`ANSI.restoreWindowTitle` を送っても何も起きない。
+        // `Terminal.deactivate()` のように、`Terminal.setCursorShape(_:)` や `Terminal.setWindowTitle(_:)` を呼び出したときだけ送る形にはできない。`CrashRestorer.restoreSequence` は仕掛けるときに組み立てるので、後から呼び出されたかどうかを織り込めない。`Terminal` がタイトルを積んでいないときに落ちると、外側のプログラムが積んだタイトルを `ANSI.restoreWindowTitle` で取り出してしまう。
         // `ANSI.setCursorShape(.default)` は、起動前に変えられていたカーソルの形も端末エミュレータのデフォルトへ戻す。
         + ANSI.setCursorShape(.default)
         + ANSI.restoreWindowTitle
