@@ -88,11 +88,9 @@ High では、控えを残して `git worktree remove --force /tmp/issue-<番号
 
 ## 4. ラベルを付け、PR を出す
 
-`difficulty: Low` か `difficulty: High` を付ける。リポジトリに無ければ作る。
+`difficulty: Low` か `difficulty: High` を付ける。
 
 ```sh
-gh api 'repos/{owner}/{repo}/labels' -f name='difficulty: Low' -f color=0e8a16 -f description='仕様から設計と実装が一意に定まると示せた'
-gh api 'repos/{owner}/{repo}/labels' -f name='difficulty: High' -f color=d93f0b -f description='一意に定まると示せていない'
 gh api 'repos/{owner}/{repo}/issues/<番号>/labels' -f 'labels[]=difficulty: Low'
 ```
 
