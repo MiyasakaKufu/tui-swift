@@ -147,6 +147,24 @@ final class TerminalAppearanceTests: XCTestCase {
         XCTAssertEqual(output.components(separatedBy: ANSI.restoreWindowTitle).count - 1, 1)
     }
 
+    /// 一時停止の後、再開する前にタイトルを設定すると、積み直してから設定する。
+    func testSetWindowTitleAfterDeactivateSavesTitleAgain() async throws {
+        let pty = try openPseudoTerminal()
+        defer { pty.close() }
+
+        let terminal = Terminal(input: pty.slave, output: pty.slave)
+        defer { terminal.restore() }
+
+        terminal.setWindowTitle("タイトル")
+        terminal.deactivate()
+        _ = readOutput(from: pty.master)
+
+        terminal.setWindowTitle("別のタイトル")
+
+        let output = readOutput(from: pty.master)
+        XCTAssertEqual(output, ANSI.saveWindowTitle + ANSI.setWindowTitle("別のタイトル"))
+    }
+
     /// 設定していなければ、一時停止でどちらの復元も送らない。
     func testDeactivateSendsNoRestoreWhenNothingWasSet() async throws {
         let pty = try openPseudoTerminal()
