@@ -198,7 +198,7 @@ public final class Terminal: TerminalOutput {
         flush()
     }
 
-    /// 設定する前のウィンドウタイトルをまだ積んでいなければ積み、`title` を設定するシーケンスを書き出す。
+    /// 設定する前のウィンドウタイトルをまだ積んでいなければそれを積む文字列に続けて、`title` を設定する文字列を溜めておく。
     ///
     /// - Parameters:
     ///   - title: 設定するタイトル。
