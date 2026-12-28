@@ -84,7 +84,7 @@ git add -N . && git diff -U0 origin/main -- Sources/TUIKit ':!Sources/TUIKit/Wid
 
 ## 4. 一意に定まるか
 
-この手順では、仮置きだけを見る。3 の答えは見直さない。
+この手順では、仮置きだけを見る。差分を直さないかぎり、3 の答えは見直さない。
 
 控えた仮置きがあれば **Medium** とし、5 へ進む。
 
@@ -110,7 +110,7 @@ gh api 'repos/{owner}/{repo}/issues/<番号>/labels' -f 'labels[]=difficulty: <L
 
 - **Low** — PR のリンク
 - **Medium** — 何が仮置きになるか
-- **High** — 基盤のどこを変えたか、何が仮置きになるか（無ければ、一意に定まりそうなこと）、本命も混ざっていれば分ける案
+- **High** — 基盤のどこを変えたか、控えた仮置き（無ければ、控えが無いこと）、本命も混ざっていれば分ける案
 
 ### High をサブ issue に分ける
 
