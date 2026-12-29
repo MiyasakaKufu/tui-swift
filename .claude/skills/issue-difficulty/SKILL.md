@@ -50,12 +50,13 @@ TUIKit はライブラリで、動作だけでなく API の品質も担保す�
 
 ```sh
 gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
-  --jq '.[] | select(.pull_request | not) | select([.labels[].name | startswith("difficulty:")] | any | not) | [.number, .author_association, .title] | @tsv'
+  --jq '.[] | select(.pull_request | not) | select([.labels[].name | startswith("difficulty:")] | any | not) | select(.issue_dependencies_summary.blocked_by == 0) | [.number, .author_association, .title] | @tsv'
 ```
+
+ほかの OPEN の issue を待っているものは、GitHub の依存関係（blocked by）に登録してあり、この一覧に出ない。待ちかどうかは登録だけで決め、本文やコメントからは推測しない。毎回読み直すことになるため。
 
 次のものは選ばない。
 
-- 先に終えるべき issue が OPEN のもの、前提にしている型が `main` に無いもの
 - その issue の PR か、同じ箇所を変える PR が OPEN のもの
 - 2 列目が `OWNER`・`MEMBER`・`COLLABORATOR` のどれでもないもの。リポジトリに書き込めない人が立てている（番号を指定されたときは対応する）
 
@@ -69,7 +70,14 @@ gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
 
 issue に書かれていないことを決めるたびに、決めたことと根拠を控える。根拠が無ければ、いちばん妥当と思うものに仮に決め、仮置きとして控えて先へ進む。基盤の変更が要るかは最後まで対応しないと分からないので、仮置きが出ても止めない。
 
-途中で中断したら、ラベルを付けずに未判定のままにする。
+ほかの OPEN の issue が終わらないと対応できないと分かったら、その issue を依存関係に登録して中断する。登録するのは、その issue が作るものか決めることを、この対応で実際に使うときだけにする。本文に「依存」と書かれているだけでは登録しない。要るものを扱う OPEN の issue が無ければ、中断せずに対応を続ける。
+
+```sh
+gh api -X POST 'repos/{owner}/{repo}/issues/<待つ側の番号>/dependencies/blocked_by' \
+  -F issue_id="$(gh api 'repos/{owner}/{repo}/issues/<先に終える側の番号>' --jq .id)"
+```
+
+途中で中断したら、ラベルを付けずに未判定のままにし、手元を始める前の状態に戻す。待ちを登録したときは、待つ側と先に終える側の番号、何を使うために待つのかを報告する。
 
 ## 手順 3. 基盤の変更があるか
 
