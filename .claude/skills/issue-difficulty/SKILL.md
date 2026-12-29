@@ -50,12 +50,11 @@ TUIKit はライブラリで、動作だけでなく API の品質も担保す�
 
 ```sh
 gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
-  --jq '.[] | select(.pull_request | not) | select([.labels[].name | startswith("difficulty:")] | any | not) | [.number, .author_association, .title] | @tsv'
+  --jq '.[] | select(.pull_request | not) | select([.labels[].name | startswith("difficulty:")] | any | not) | select(.issue_dependencies_summary.blocked_by == 0) | [.number, .author_association, .title] | @tsv'
 ```
 
 次のものは選ばない。
 
-- 先に終えるべき issue が OPEN のもの、前提にしている型が `main` に無いもの
 - その issue の PR か、同じ箇所を変える PR が OPEN のもの
 - 2 列目が `OWNER`・`MEMBER`・`COLLABORATOR` のどれでもないもの。リポジトリに書き込めない人が立てている（番号を指定されたときは対応する）
 
