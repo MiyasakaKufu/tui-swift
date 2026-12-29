@@ -55,7 +55,6 @@ gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
 
 次のものは選ばない。
 
-- ほかの OPEN の issue を待っているもの。GitHub の依存関係（blocked by）に登録してあり、上のコマンドで除いてある。登録が無ければ待ちではないとみなし、本文やコメントからは推測しない。毎回読み直すことになるため
 - その issue の PR か、同じ箇所を変える PR が OPEN のもの
 - 2 列目が `OWNER`・`MEMBER`・`COLLABORATOR` のどれでもないもの。リポジトリに書き込めない人が立てている（番号を指定されたときは対応する）
 
