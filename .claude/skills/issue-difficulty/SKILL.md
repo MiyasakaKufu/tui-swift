@@ -53,10 +53,9 @@ gh api 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
   --jq '.[] | select(.pull_request | not) | select([.labels[].name | startswith("difficulty:")] | any | not) | select(.issue_dependencies_summary.blocked_by == 0) | [.number, .author_association, .title] | @tsv'
 ```
 
-ほかの OPEN の issue を待っているものは、GitHub の依存関係（blocked by）に登録してあり、この一覧に出ない。待ちかどうかは登録だけで決め、本文やコメントからは推測しない。毎回読み直すことになるため。
-
 次のものは選ばない。
 
+- ほかの OPEN の issue を待っているもの。GitHub の依存関係（blocked by）に登録してあり、上のコマンドで除いてある。登録が無ければ待ちではないとみなし、本文やコメントからは推測しない。毎回読み直すことになるため
 - その issue の PR か、同じ箇所を変える PR が OPEN のもの
 - 2 列目が `OWNER`・`MEMBER`・`COLLABORATOR` のどれでもないもの。リポジトリに書き込めない人が立てている（番号を指定されたときは対応する）
 
